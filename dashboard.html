@@ -3073,7 +3073,7 @@ var APP_TR_FNS = ["getGroepJaren", "getGroepPlanning", "getGroepLogboek", "getGr
     var a = Array.prototype.slice.call(arguments, 1);
     if (!APP_TR.aan) return oud.apply(KKYKC, arguments);
     if (APP_TR_MAP[fn]){ var f2 = APP_TR_MAP[fn]; if (f2 === "getGroepPlanning") a = [a[0]]; return oud.apply(KKYKC, [f2].concat(a)); }
-    if (fn === "getTrainerslog" || fn === "getOpmerkingen") return oud.apply(KKYKC, arguments);   /* punt 4: opmerkingen (server: eigen groepen) */
+    if (fn === "getTrainerslog" || fn === "getOpmerkingen" || fn === "getNotities") return oud.apply(KKYKC, arguments);   /* server filtert per groep */   /* punt 4: opmerkingen (server: eigen groepen) */
     if (/^get/.test(fn) || fn === "pilotLijst") return Promise.resolve(null);   /* hoofdtrainerfuncties (Te controleren, opslag …): niet voor trainers */
     return Promise.reject(Object.assign(new Error("Dit kan enkel een hoofdtrainer."), { code: "trainer" }));
   };
@@ -3162,7 +3162,7 @@ toegangTeken = function(o, t){
 /* Punt 4 (30/11/2026): sporterpagina (dashboard en Mijn groepen) – blok "Opmerkingen (laatste 21 dagen)" uit dezelfde bron als het trainersportaal
    (getOpmerkingen; trainer: enkel eigen groepen, server). Enkel opmerkingen die de server aan deze sporter koppelt (sp = 1, voornaam = bladnaam in Leden). */
 var appRenderSporterP4 = renderSporter;
-renderSporter = function(naam){ appRenderSporterP4(naam); appOpmSporter(naam); };
+renderSporter = function(naam){ appRenderSporterP4(naam); appOpmSporter(naam); appNotSporter(naam); };
 var APP_OPM_LAB = { pijn: "pijn/blessure", ziek: "ziek/niet fit", zwaar: "te zwaar/vermoeid", licht: "te licht", goed: "positief", weer: "weer/water" };   /* zelfde labels als het trainersportaal */
 function appOpmSporter(naam){
   var app = document.getElementById("app"); if (!app) return;
@@ -3187,6 +3187,31 @@ function appOpmSporter(naam){
     });
     d.appendChild(ul);
   }, function(e){ if (d.isConnected) l.textContent = "Opmerkingen laden mislukt (" + ((e && e.message) || "fout") + ")."; });
+}
+/* 30/11/2026: notities van trainers over deze sporter (getNotities; server: enkel trainers van die groep + hoofdtrainers). Open eerst, daarna afgehandeld (max. 30 d). */
+function appNotSporter(naam){
+  var app = document.getElementById("app"); if (!app) return;
+  var oud = document.getElementById("notSporter"); if (oud) oud.remove();
+  var d = document.createElement("section"); d.id = "notSporter"; d.style.cssText = "margin:14px 0";
+  var h = document.createElement("h3"); h.textContent = "Notities van trainers"; d.appendChild(h);
+  var l = document.createElement("p"); l.className = "muted"; l.textContent = "Laden…"; d.appendChild(l);
+  var na = document.getElementById("opmSporter") || app.querySelector(".tiles");
+  if (na && na.parentNode) na.parentNode.insertBefore(d, na.nextSibling); else app.appendChild(d);
+  gs("getNotities").then(function(r){
+    if (ROUTE !== "sporter-" + naam || !d.isConnected) return;
+    var it = (r || []).filter(function(n){ return n.sp === naam; }).sort(function(a, b){ return (a.klaar ? 1 : 0) - (b.klaar ? 1 : 0) || String(b.tijd).localeCompare(String(a.tijd)); });
+    d.removeChild(l);
+    if (!it.length){ var g = document.createElement("p"); g.className = "muted"; g.textContent = "Geen notities over " + naam + ". Een notitie over een sporter schrijf je in het trainersportaal (Notitie → Over sporter)."; d.appendChild(g); return; }
+    var ul = document.createElement("ul"); ul.style.cssText = "list-style:none;padding:0;margin:0";
+    it.forEach(function(n){
+      var li = document.createElement("li"); li.style.cssText = "border-left:3px solid " + (n.klaar ? "var(--line)" : "#c96008") + ";padding:4px 10px;margin:6px 0" + (n.klaar ? ";opacity:.7" : "");
+      var k = document.createElement("div"); k.className = "muted"; k.style.fontSize = "13px";
+      k.textContent = String(n.tijd || "").replace("T", " ") + " · " + String(n.door || "").split("@")[0] + (n.d ? " · bij training " + n.d : "") + (n.klaar ? " · afgehandeld " + n.klaar : " · open");
+      var x = document.createElement("div"); x.textContent = n.tekst || "";
+      li.appendChild(k); li.appendChild(x); ul.appendChild(li);
+    });
+    d.appendChild(ul);
+  }, function(e){ if (d.isConnected) l.textContent = "Notities laden mislukt (" + ((e && e.message) || "fout") + ")."; });
 }
 /* D: hoofdtrainer = volledig dashboard (ongewijzigd) · trainer = Mijn groepen (uittreksel eigen groepen, gefilterd op de server) */
 appStart(function(){

@@ -1219,4 +1219,46 @@ opmItem = function(o){
   var oud = "<b>" + esc(o.n) + "</b>";
   return h.replace(oud, "<a class=\x27opmsp\x27 style=\x27color:inherit\x27 href=\x27dashboard.html#sporter-" + encodeURIComponent(o.n) + "\x27 title=\x27Naar de sporterpagina\x27>" + oud + "</a>");
 };
+/* 30/11/2026: notities van trainers ↔ sporter (max. 1). Kiezen uit de eigen sporters (server: getNotitieSporters; hoofdtrainer alle).
+   Met sporter: de server zet de groep van die sporter en toont de notitie enkel aan trainers van die groep en aan hoofdtrainers.
+   In de lijst: naam van de sporter (link naar de sporterpagina als spl = 1). Zonder sporter: zoals voorheen. */
+var APP_NOT_SP = null;
+function appNotSporters(){
+  if (!APP_NOT_SP) APP_NOT_SP = gs("getNotitieSporters").then(function(l){ return l || []; }, function(){ APP_NOT_SP = null; return []; });
+  return APP_NOT_SP;
+}
+notLijstHtml = function(l){
+  if (!l.length) return "<p class='meta'>Geen open notities.</p>";
+  return l.map(function(n){
+    var sp = n.sp ? (n.spl ? "<a class='opmsp' style='color:inherit' href='dashboard.html#sporter-" + encodeURIComponent(n.sp) + "' title='Naar de sporterpagina'><b>" + esc(n.sp) + "</b></a>" : "<b>" + esc(n.sp) + "</b>") + " · " : "";
+    return "<div class='notitie'><div>" + tekst(n.tekst) + "</div><div class='hist'>" + sp + "Groep " + esc(n.groep) + " · " + esc((n.door || "").split("@")[0]) + " · " + esc((n.tijd || "").replace("T", " ")) +
+      (n.d ? " · bij training " + esc(n.d) : "") + " <button type='button' class='linkknop' data-klaar='" + esc(n.id) + "'>✓ Afgehandeld</button></div></div>";
+  }).join("");
+};
+var notDialoogOud = notDialoog;
+notDialoog = function(groep, p){
+  notDialoogOud(groep, p);
+  var o = document.getElementById("dlg"); if (!o || !o.querySelector("#nT")) return;
+  var mt = o.querySelector("p.meta");
+  if (mt) mt.textContent = "Voor wat de volgende trainer moet weten (bv. blokken van 3' waren te lang, boot 4 lekt). Gaat het over één sporter? Kies die hieronder: dan zien enkel de trainers van die groep en de hoofdtrainers de notitie. Geen medische gegevens.";
+  var nG = o.querySelector("#nG"), lab = document.createElement("label"), s = document.createElement("select");
+  lab.htmlFor = "nSp"; lab.textContent = "Over sporter (optioneel)"; s.id = "nSp";
+  var leeg = document.createElement("option"); leeg.value = ""; leeg.textContent = "— geen (voor de hele groep) —"; s.appendChild(leeg);
+  var laden = document.createElement("option"); laden.disabled = true; laden.textContent = "sporters laden…"; s.appendChild(laden);
+  nG.parentNode.insertBefore(lab, nG.nextSibling); lab.parentNode.insertBefore(s, lab.nextSibling);
+  appNotSporters().then(function(l){
+    laden.remove();
+    if (!l.length){ var x = document.createElement("option"); x.disabled = true; x.textContent = "geen sporters in jouw groepen"; s.appendChild(x); return; }
+    l.forEach(function(x){ var op = document.createElement("option"); op.value = x.n; op.textContent = x.n + " (groep " + x.g + ")"; op.setAttribute("data-g", x.g); s.appendChild(op); });
+  });
+  s.onchange = function(){ var op = s.options[s.selectedIndex]; if (s.value && op){ nG.value = op.getAttribute("data-g"); nG.disabled = true; } else nG.disabled = false; };
+  var ok = o.querySelector("#ok");
+  ok.onclick = function(){
+    var t = o.querySelector("#nT").value.trim(); if (t.length < 3){ o.querySelector("#fout").textContent = "Schrijf een notitie."; return; }
+    ok.disabled = true;
+    gs("bewaarNotitie", { groep: nG.value, tekst: t, cel: p ? p.cel : "", d: p ? isoDn(p.dn) : "", sp: s.value }).then(function(r){
+      B.notities = r; o.sluit(); melding("Notitie bewaard."); if (B.tab === "planning") render();
+    }, function(e){ o.querySelector("#fout").textContent = (e && e.message) || "Bewaren mislukt."; ok.disabled = false; });
+  };
+};
 </script></body></html>
