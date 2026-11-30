@@ -1391,7 +1391,7 @@ var APP_LINKS = "<p class='mu'><a href='index.html' style='color:inherit'>Start<
 /* aanmelden (eerste keer of na verlopen aanmelding: de pagina blijft staan, daarna opnieuw proberen) */
 function appKaart(tekst){
   var k = appKaartBasis();
-  k.innerHTML = "<div><h2>Aanmelden</h2><p>Meld je aan met je Google-account (hoofdtrainer).</p>" +
+  k.innerHTML = "<div><h2>Aanmelden</h2><p>Meld je aan met je Google-account.</p>" +
     "<p class='mu'>De app ziet enkel je naam en e-mailadres, geen bestanden.</p><div id='appGknop' style='min-height:44px;margin:12px 0'></div>" +
     "<p class='fout' role='alert'></p>" + APP_LINKS + "</div>";
   k.querySelector(".fout").textContent = tekst || "";
@@ -1399,7 +1399,7 @@ function appKaart(tekst){
 }
 function appGeenToegang(tekst){
   var k = appKaartBasis();
-  k.innerHTML = "<div><h2>Geen toegang</h2><p class='fout' role='alert'></p><p class='mu'>Deze pagina is enkel voor hoofdtrainers.</p>" + APP_LINKS + "</div>";
+  k.innerHTML = "<div><h2>Geen toegang</h2><p class='fout' role='alert'></p><p class='mu'>Deze pagina hoort niet bij jouw rol in de app.</p>" + APP_LINKS + "</div>";
   k.querySelector(".fout").textContent = tekst || "Geen toegang tot deze pagina.";
 }
 /* foutcodes van api.js: token/verlopen/aud → opnieuw aanmelden · test/rol → geen toegang */

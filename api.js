@@ -1,4 +1,4 @@
-/* api.js – KKYKC-app (C0, 30/11/2026: vaste navigatiebalk + niet afdrukken; B0, 18/11/2026; B4 19/11: service worker + melding nieuwe versie; B3c 19/11: navigatiebalk, rollen, voorladen in één aanroep, tijden in de console). Aanmelden met Google (enkel naam/e-mail, geen Drive) + aanroepen naar de API.
+/* api.js – KKYKC-app (D, 30/11/2026: link 'Mijn groepen' voor trainers + vergeetToestel; C0, 30/11/2026: vaste navigatiebalk + niet afdrukken; B0, 18/11/2026; B4 19/11: service worker + melding nieuwe versie; B3c 19/11: navigatiebalk, rollen, voorladen in één aanroep, tijden in de console). Aanmelden met Google (enkel naam/e-mail, geen Drive) + aanroepen naar de API.
    Aanmeldbewijs en rol(len) in sessionStorage (weg bij sluiten van het tabblad of bij afmelden).
    B9 (24/11/2026): keuze "Aangemeld blijven" onder de Google-knop → de API geeft een eigen sessiebewijs (30 dagen, schuift op bij gebruik, max. 180 dagen)
    dat ook in localStorage staat ('kkykc_sessie'), zodat de app na het sluiten aangemeld blijft. Afmelden wist het; 'Afmelden op al mijn toestellen' maakt
@@ -164,11 +164,13 @@
     aangemeldBlijvend: function () { return isSessie(token); },
     /* B3i: wat deze pagina op het toestel mag bewaren: { fns: [...], dagen: n, voorwaarde: function () → true/false } */
     toestel: function (b) { TST.beleid = b; },
+    /* D: bewaarde gegevens van deze functies (eigen account) wissen, bv. als de groepen van een trainer veranderden */
+    vergeetToestel: function (fns) { var a = acct(); if (!a) return Promise.resolve(null); return tWis(function (k) { return k.indexOf(a + '|') === 0 && fns.some(function (f) { return k.indexOf('|' + f + '[') > 0; }); }); },
     /* B3i: dashboard enkel op een eigen toestel (keuze per toestel; uitzetten wist de bewaarde dashboardgegevens) */
     eigenToestel: function (aan) {
       if (aan === undefined) { try { return localStorage.getItem('kkykc-eigen-toestel') === 'ja'; } catch (e) { return false; } }
       try { if (aan) localStorage.setItem('kkykc-eigen-toestel', 'ja'); else localStorage.removeItem('kkykc-eigen-toestel'); } catch (e) {}
-      if (!aan) tWis(function (k) { return /\|(getJaren|getPlanning|getTrainerslog|getControle|getSeizoen|getLogboek|getTesten|getOpslag)\[/.test(k); });
+      if (!aan) tWis(function (k) { return /\|(getJaren|getPlanning|getTrainerslog|getControle|getSeizoen|getLogboek|getTesten|getOpslag|getGroep[A-Za-z]+)\[/.test(k); });   /* D: + getGroep* */
       return !!aan;
     },
     /* api('wieBenIk') → Promise met data; fout: Error met .code (token, verlopen, aud, test, rol, fn, net …) en .ms */
@@ -282,7 +284,7 @@
       n.setAttribute('data-links', 'bezig');
       KKYKC.rollen().then(function (r) {
         var heeft = function (l) { return r.some(function (x) { return l.indexOf(x) >= 0; }); };
-        var P = [['mijn.html', 'Mijn trainingen', ['sporter']], ['trainers.html', 'Trainersportaal', ['trainer', 'hoofdtrainer']], ['dashboard.html', 'Dashboard', ['hoofdtrainer']],
+        var P = [['mijn.html', 'Mijn trainingen', ['sporter']], ['trainers.html', 'Trainersportaal', ['trainer', 'hoofdtrainer']], ['dashboard.html', 'Dashboard', ['hoofdtrainer']], ['dashboard.html', 'Mijn groepen', ['trainer']],   /* D: trainers – uittreksel eigen groepen */
           ['planner.html', 'Planner', ['hoofdtrainer']]].filter(function (x) { return heeft(x[2]); });
         var L = document.getElementById('kkykcBalkL'); if (!L) return;
         L.textContent = ''; n.setAttribute('data-links', '1');

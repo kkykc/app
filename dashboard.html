@@ -2902,7 +2902,7 @@ var APP_LINKS = "<p class='mu'><a href='index.html' style='color:inherit'>Start<
 /* aanmelden (eerste keer of na verlopen aanmelding: de pagina blijft staan, daarna opnieuw proberen) */
 function appKaart(tekst){
   var k = appKaartBasis();
-  k.innerHTML = "<div><h2>Aanmelden</h2><p>Meld je aan met je Google-account (hoofdtrainer).</p>" +
+  k.innerHTML = "<div><h2>Aanmelden</h2><p>Meld je aan met je Google-account.</p>" +
     "<p class='mu'>De app ziet enkel je naam en e-mailadres, geen bestanden.</p><div id='appGknop' style='min-height:44px;margin:12px 0'></div>" +
     "<p class='fout' role='alert'></p>" + APP_LINKS + "</div>";
   k.querySelector(".fout").textContent = tekst || "";
@@ -2910,7 +2910,7 @@ function appKaart(tekst){
 }
 function appGeenToegang(tekst){
   var k = appKaartBasis();
-  k.innerHTML = "<div><h2>Geen toegang</h2><p class='fout' role='alert'></p><p class='mu'>Deze pagina is enkel voor hoofdtrainers.</p>" + APP_LINKS + "</div>";
+  k.innerHTML = "<div><h2>Geen toegang</h2><p class='fout' role='alert'></p><p class='mu'>Deze pagina hoort niet bij jouw rol in de app.</p>" + APP_LINKS + "</div>";
   k.querySelector(".fout").textContent = tekst || "Geen toegang tot deze pagina.";
 }
 /* foutcodes van api.js: token/verlopen/aud → opnieuw aanmelden · test/rol → geen toegang */
@@ -2931,10 +2931,12 @@ function appStart(f){
    Toegangsbeheer in de testfase: enkel LEZEN in de app. Goedkeuren/afwijzen/hoofdtrainers blijft in het oude dashboard tot B5 (anders gelden beslissingen
    in de app niet voor de oude links). De API weigert beslisToegang bovendien (staat niet op de witte lijst). */
 /* B3i: dashboardgegevens (logboeken van alle sporters) ENKEL op een eigen toestel (keuze op de pagina Account), max. 7 dagen; nooit Toegangsbeheer */
-KKYKC.toestel({ fns: ['getJaren', 'getPlanning', 'getTrainerslog', 'getControle', 'getSeizoen', 'getLogboek', 'getTesten', 'getOpslag'], dagen: 7, voorwaarde: function(){ return KKYKC.eigenToestel(); } });
+/* D (30/11/2026): + getGroep* (trainers, Mijn groepen) – zelfde regel: enkel op een eigen toestel, max. 7 dagen, gewist bij afmelden of als de groepen veranderen */
+KKYKC.toestel({ fns: ['getJaren', 'getPlanning', 'getTrainerslog', 'getControle', 'getSeizoen', 'getLogboek', 'getTesten', 'getOpslag',
+  'getGroepJaren', 'getGroepPlanning', 'getGroepLogboek', 'getGroepTesten', 'getGroepSeizoen'], dagen: 7, voorwaarde: function(){ return KKYKC.eigenToestel(); } });
 (function(){
   var st = document.createElement("style");
-  st.textContent = "#toegDlg.alleenLezen button[data-tg], #toegDlg.alleenLezen .tg-nieuw, #toegDlg.alleenLezen .tg-t:not(.pilot-t) th:last-child, #toegDlg.alleenLezen .tg-t:not(.pilot-t) td:last-child{display:none!important}";
+  st.textContent = "#toegDlg.alleenLezen button[data-tg], #toegDlg.alleenLezen .tg-nieuw, #toegDlg.alleenLezen .tg-t:not(.pilot-t):not(.struct-t) th:last-child, #toegDlg.alleenLezen .tg-t:not(.pilot-t):not(.struct-t) td:last-child{display:none!important}";
   document.head.appendChild(st);
 })();
 var appToegangTekenOud = toegangTeken;
@@ -3057,7 +3059,143 @@ function appTellerZet(){ var b = document.getElementById("btnToegang"); if (!b) 
 toegangTeller = function(t){ APP_TG_OPEN = ((t && t.aanvragen) || []).filter(function(x){ return x.status === "open"; }).length; appTellerZet(); };
 function appPilotTel(r){ APP_PILOT_OPEN = ((r && r.aanvragen) || []).filter(function(x){ return x.status === "open"; }).length; appTellerZet(); return r; }
 function appToegangTeller(){ gs("getToegang").then(toegangTeller).catch(function(){}); gs("pilotLijst").then(appPilotTel).catch(function(){}); }
-appStart(function(){ appVoorladen(); start(); appToegangTeller(); appOpslag(); });
+/* ---------- D (30/11/2026): trainers – "Mijn groepen" = dashboard-uittreksel van hun EIGEN groepen (beslissingen D3–D7) ----------
+   De server filtert (ApiGroep.gs: getGroepJaren/Planning/Logboek/Testen/Seizoen, enkel rol trainer); de pagina vraagt die functies i.p.v. de
+   hoofdtrainerfuncties en toont enkel Groepsanalyse (eigen groepen) en de sporterpagina's (D7). Geen Team, Opmerkingen, Te controleren,
+   Schema-evaluatie, Wedstrijden-tab, Toegangsbeheer, Excel. Bewaren op het toestel: zoals het dashboard (vinkje eigen toestel); gewist bij afmelden
+   en als de groepen veranderen (handtekening k|g van de server). */
+var APP_TR = { aan: false, groepen: [] };
+var APP_TR_MAP = { getJaren: "getGroepJaren", getPlanning: "getGroepPlanning", getLogboek: "getGroepLogboek", getTesten: "getGroepTesten", getSeizoen: "getGroepSeizoen" };
+var APP_TR_FNS = ["getGroepJaren", "getGroepPlanning", "getGroepLogboek", "getGroepTesten", "getGroepSeizoen", "getTrainerslog"];
+(function(){
+  var oud = KKYKC.gs;
+  KKYKC.gs = function(fn){
+    var a = Array.prototype.slice.call(arguments, 1);
+    if (!APP_TR.aan) return oud.apply(KKYKC, arguments);
+    if (APP_TR_MAP[fn]){ var f2 = APP_TR_MAP[fn]; if (f2 === "getGroepPlanning") a = [a[0]]; return oud.apply(KKYKC, [f2].concat(a)); }
+    if (fn === "getTrainerslog" || fn === "getOpmerkingen") return oud.apply(KKYKC, arguments);   /* punt 4: opmerkingen (server: eigen groepen) */
+    if (/^get/.test(fn) || fn === "pilotLijst") return Promise.resolve(null);   /* hoofdtrainerfuncties (Te controleren, opslag …): niet voor trainers */
+    return Promise.reject(Object.assign(new Error("Dit kan enkel een hoofdtrainer."), { code: "trainer" }));
+  };
+})();
+function appTrMag(h){
+  var m = (typeof S !== "undefined" && S.meta) || null; if (!m) return false;
+  return (h.indexOf("groep-") === 0 && (m.groepen || []).indexOf(h.slice(6)) >= 0) || (h.indexOf("sporter-") === 0 && !!(m.sporters || {})[h.slice(8)]);
+}
+function appTrStart(){ var m = (typeof S !== "undefined" && S.meta) || {}; return (m.groepen || []).length ? "groep-" + m.groepen[0] : ""; }
+function appTrLeeg(tekst){
+  var a = document.getElementById("app"); if (!a) return;
+  a.textContent = ""; var d = document.createElement("div"); d.className = "leeg"; d.style.cssText = "padding:24px;max-width:640px";
+  var h = document.createElement("h2"); h.textContent = "Mijn groepen"; var p = document.createElement("p");
+  p.textContent = tekst || ("Voor jouw groep(en) " + APP_TR.groepen.join(", ") + " is er geen groepsanalyse: het logboek van groep C wordt niet ingelezen. Opmerkingen van je sporters zie je in het trainersportaal.");
+  d.appendChild(h); d.appendChild(p); a.appendChild(d);
+  var tb = document.getElementById("tabs"); if (tb) tb.textContent = "";
+  var st = document.getElementById("status"); if (st) st.textContent = "";
+}
+var appTabsD = tabs;
+tabs = function(){
+  if (APP_TR.aan && !appTrMag(ROUTE)) ROUTE = appTrStart();
+  appTabsD();
+  if (!APP_TR.aan) return;
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs a[data-ga]"), function(a){ if (!appTrMag(a.dataset.ga)) a.remove(); });
+};
+var appRouteD = route;
+route = function(b){
+  if (APP_TR.aan){ if (!appTrMag(ROUTE)) ROUTE = appTrStart(); if (!ROUTE){ appTrLeeg(); return; } }
+  appRouteD(b);
+};
+function appTrainerStart(){
+  APP_TR.aan = true; document.title = "KKYKC – Mijn groepen";
+  ["btnToegang", "btnXlsx"].forEach(function(id){ var b = document.getElementById(id); if (b) b.hidden = true; });
+  KKYKC.api("getMijnGroepen").then(function(r){
+    var d = r.data || {}; APP_TR.groepen = d.groepen || [];
+    var sl = "kkykc-groepen", nu = String(d.k) + "|" + String(d.g), oud = null;
+    try { oud = localStorage.getItem(sl); } catch(e){}
+    return (oud === nu ? Promise.resolve() : KKYKC.vergeetToestel(APP_TR_FNS)).then(function(){
+      try { localStorage.setItem(sl, nu); } catch(e){}
+      if (!APP_TR.groepen.length){ appTrLeeg(d.melding || "Je bent (nog) aan geen groep gekoppeld."); return; }
+      var j = null; try { j = Number(JSON.parse(localStorage.getItem("kkykc-jaar"))) || null; } catch(e){}
+      j = j || new Date().getFullYear();
+      KKYKC.voorladen([["getGroepJaren", []], ["getGroepPlanning", [j]], ["getTrainerslog", [j]], ["getGroepSeizoen", []]]);
+      KKYKC.voorladen([["getGroepLogboek", [j]], ["getGroepTesten", []]]);
+      start();
+    });
+  }).then(null, function(e){ if (!appFoutAanmelden(e && e.code, e && e.message)) appTrLeeg("Je groepen ophalen mislukt (" + ((e && e.message) || "fout") + "). Herlaad de pagina."); });
+}
+/* D: Toegangsbeheer (hoofdtrainer) – per trainer de naam in Team → Structuur kiezen; de groepen volgen daaruit (server: bewaarTrainerNaam) */
+var appToegangTekenD = toegangTeken;
+toegangTeken = function(o, t){
+  appToegangTekenD(o, t);
+  var inh = o.querySelector("#toegInh"); if (!inh || !t || !t.structuur) return;
+  var oudB = o.querySelector("#tgStruct"); if (oudB) oudB.remove();
+  var S2 = t.structuur, d = document.createElement("div"); d.id = "tgStruct"; d.style.cssText = "border-top:1px solid var(--line);margin-top:14px;padding-top:10px";
+  var h = document.createElement("h4"); h.style.margin = "0 0 4px"; h.textContent = "Trainers en hun groepen (Mijn groepen)"; d.appendChild(h);
+  var u = document.createElement("p"); u.className = "muted"; u.style.margin = "0 0 8px";
+  u.textContent = "Kies per trainer de naam zoals in Team → Structuur. De groepen volgen uit de tekens ✓, (✓) en ♥ (– en ? geven geen toegang). Een trainer ziet in Mijn groepen enkel de sporters van die groepen. Een wijziging van de structuur geldt meteen.";
+  d.appendChild(u);
+  if (S2.dubbel){ var w = document.createElement("p"); w.className = "melding fout"; w.textContent = "Let op: " + S2.dubbel + " naam/namen staan meer dan één keer in Team → Structuur. Wie aan zo'n naam gekoppeld is, ziet geen groepen tot de namen uniek zijn."; d.appendChild(w); }
+  if (!S2.trainers.length){ var l0 = document.createElement("p"); l0.className = "muted"; l0.textContent = "Geen trainers in Toegangsbeheer."; d.appendChild(l0); }
+  else {
+    var tb = document.createElement("table"); tb.className = "tg-t struct-t";
+    tb.innerHTML = "<thead><tr><th>E-mail</th><th>Naam in Team → Structuur</th><th>Groepen</th></tr></thead>";
+    var bd = document.createElement("tbody");
+    S2.trainers.forEach(function(x){
+      var tr = document.createElement("tr"), c1 = document.createElement("td"), c2 = document.createElement("td"), c3 = document.createElement("td");
+      c1.textContent = x.email;
+      var s = document.createElement("select"); s.style.cssText = "padding:5px 6px;max-width:220px"; s.setAttribute("aria-label", "Naam in de structuur voor " + x.email);
+      var leeg = document.createElement("option"); leeg.value = ""; leeg.textContent = "— geen —"; s.appendChild(leeg);
+      var namen = S2.namen.slice(); if (x.naam && namen.indexOf(x.naam) < 0) namen.push(x.naam);
+      namen.forEach(function(n){ var op = document.createElement("option"); op.value = n; op.textContent = n + (S2.namen.indexOf(n) < 0 ? " (niet meer in de structuur)" : ""); s.appendChild(op); });
+      s.value = x.naam || "";
+      s.onchange = function(ev){ ev.stopPropagation(); s.disabled = true;
+        gs("bewaarTrainerNaam", x.email, s.value).then(function(r){ toegangTeken(o, r); melding(esc(x.email) + ": " + (s.value ? "gekoppeld aan " + esc(s.value) : "koppeling gewist") + "."); },
+          function(e){ s.disabled = false; s.value = x.naam || ""; melding("Bewaren mislukt (" + esc((e && e.message) || "fout") + ").", "fout"); }); };
+      c2.appendChild(s);
+      c3.textContent = x.groepen.length ? x.groepen.join(", ") : "geen";
+      if (x.waarsch){ var k = document.createElement("small"); k.className = "muted"; k.style.display = "block"; k.textContent = x.waarsch; c3.appendChild(k); c3.style.color = "var(--muted)"; }
+      tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3); bd.appendChild(tr);
+    });
+    tb.appendChild(bd); var wr = document.createElement("div"); wr.style.overflowX = "auto"; wr.appendChild(tb); d.appendChild(wr);
+  }
+  var pb = o.querySelector("#pilotBlok"); if (pb && pb.parentNode === inh) inh.insertBefore(d, pb); else inh.appendChild(d);
+};
+/* Punt 4 (30/11/2026): sporterpagina (dashboard en Mijn groepen) – blok "Opmerkingen (laatste 21 dagen)" uit dezelfde bron als het trainersportaal
+   (getOpmerkingen; trainer: enkel eigen groepen, server). Enkel opmerkingen die de server aan deze sporter koppelt (sp = 1, voornaam = bladnaam in Leden). */
+var appRenderSporterP4 = renderSporter;
+renderSporter = function(naam){ appRenderSporterP4(naam); appOpmSporter(naam); };
+var APP_OPM_LAB = { pijn: "pijn/blessure", ziek: "ziek/niet fit", zwaar: "te zwaar/vermoeid", licht: "te licht", goed: "positief", weer: "weer/water" };   /* zelfde labels als het trainersportaal */
+function appOpmSporter(naam){
+  var app = document.getElementById("app"); if (!app) return;
+  var oud = document.getElementById("opmSporter"); if (oud) oud.remove();
+  var d = document.createElement("section"); d.id = "opmSporter"; d.style.cssText = "margin:14px 0";
+  var h = document.createElement("h3"); h.textContent = "Opmerkingen (laatste 21 dagen)"; d.appendChild(h);
+  var l = document.createElement("p"); l.className = "muted"; l.textContent = "Laden…"; d.appendChild(l);
+  var na = app.querySelector(".tiles"); if (na && na.parentNode) na.parentNode.insertBefore(d, na.nextSibling); else app.appendChild(d);
+  gs("getOpmerkingen").then(function(r){
+    if (ROUTE !== "sporter-" + naam || !d.isConnected) return;
+    var it = ((r && r.items) || []).filter(function(i){ return i.sp && i.n === naam; }).sort(function(a, b){ return String(b.d).localeCompare(String(a.d)); });
+    d.removeChild(l);
+    if (!it.length){ var g = document.createElement("p"); g.className = "muted"; g.textContent = "Geen opmerkingen van " + naam + " in de laatste 21 dagen."; d.appendChild(g); return; }
+    var ul = document.createElement("ul"); ul.style.cssText = "list-style:none;padding:0;margin:0";
+    it.forEach(function(i){
+      var li = document.createElement("li"); li.style.cssText = "border-left:3px solid " + (/(pijn|ziek)/.test((i.l || []).join(" ")) ? "#c62828" : "var(--line)") + ";padding:4px 10px;margin:6px 0";
+      var k = document.createElement("div"); k.className = "muted"; k.style.fontSize = "13px";
+      k.textContent = String(i.d || "").split("-").reverse().join("/") + (i.ty ? " · " + i.ty : (i.soort ? " · " + i.soort : "")) + (i.rpe ? " · RPE " + i.rpe : "") + (i.gv ? " · gevoel " + i.gv : "") +
+        ((i.l || []).filter(function(x){ return x !== "ander"; }).length ? " · " + (i.l || []).filter(function(x){ return x !== "ander"; }).map(function(x){ return APP_OPM_LAB[x] || x; }).join(", ") : "");
+      var t = document.createElement("div"); t.textContent = i.t || "";
+      li.appendChild(k); li.appendChild(t); ul.appendChild(li);
+    });
+    d.appendChild(ul);
+  }, function(e){ if (d.isConnected) l.textContent = "Opmerkingen laden mislukt (" + ((e && e.message) || "fout") + ")."; });
+}
+/* D: hoofdtrainer = volledig dashboard (ongewijzigd) · trainer = Mijn groepen (uittreksel eigen groepen, gefilterd op de server) */
+appStart(function(){
+  KKYKC.rollen().then(function(r){
+    if (r.indexOf("hoofdtrainer") >= 0){ appVoorladen(); start(); appToegangTeller(); appOpslag(); }
+    else if (r.indexOf("trainer") >= 0) appTrainerStart();
+    else if (!window.kkykcNaarAanvraag){ window.kkykcNaarAanvraag = true; location.replace("index.html?blijf=1"); }   /* geen rol of geen tester → startpagina (aanvraag/status), zoals B3h */
+  }, function(e){ if (!appFoutAanmelden(e && e.code, e && e.message)) appGeenToegang((e && e.message) || "Je rol ophalen mislukt."); });
+});
 </script>
 
 </body></html>

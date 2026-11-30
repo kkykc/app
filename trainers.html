@@ -1210,4 +1210,13 @@ appStart();
 /* B6a (21/11/2026): mag dit item bewerkt worden? Hoofdtrainer alles; trainer enkel items die hij zelf in de app toevoegde (bib.eigen van de server).
    Enkel voor de knoppen: de server (ApiBib.gs) controleert hetzelfde. s = "p" (plan) of "o" (oefening). */
 function magBew(s, id){ return !!B.kan || (!!B.kanT && !!B.bib && ((B.bib.eigen || {})[s] || []).indexOf(id) >= 0); }
+/* Punt 4 (30/11/2026): opmerking ↔ sporter. De server zet sp = 1 als de sporter een pagina heeft in Mijn groepen (trainer, eigen groepen) of in het
+   dashboard (hoofdtrainer). Dan wordt de voornaam een link naar die sporterpagina. Geen nieuwe gegevens, enkel een link. */
+var opmItemOud = opmItem;
+opmItem = function(o){
+  var h = opmItemOud(o);
+  if (!o || !o.sp) return h;
+  var oud = "<b>" + esc(o.n) + "</b>";
+  return h.replace(oud, "<a class=\x27opmsp\x27 style=\x27color:inherit\x27 href=\x27dashboard.html#sporter-" + encodeURIComponent(o.n) + "\x27 title=\x27Naar de sporterpagina\x27>" + oud + "</a>");
+};
 </script></body></html>

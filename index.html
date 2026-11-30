@@ -75,7 +75,7 @@
       </div>
       <div id="eigenBlok" hidden class="uitleg">
         <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="eigenToestel" style="margin-top:3px">
-          <span><b>Dit is mijn eigen toestel</b>: gegevens van het dashboard hier onthouden (max. 7 dagen), zodat het meteen opent.<br>
+          <span><b>Dit is mijn eigen toestel</b>: gegevens van het dashboard (trainers: Mijn groepen) hier onthouden (max. 7 dagen), zodat het meteen opent.<br>
           <span class="zacht">Niet aanvinken op een gedeelde of geleende computer. Afmelden of uitvinken wist alles.</span></span></label>
       </div>
       <button class="lijn" id="afmelden">Afmelden</button>
@@ -83,7 +83,7 @@
       <p class="zacht" id="blijfInfo" hidden>Je blijft op dit toestel aangemeld (30 dagen, verlengt bij gebruik).</p>
     </div>
   </div>
-  <p class="zacht" style="margin-top:18px"><span id="testversie">Testversie – nog niet verspreiden. · </span> <a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">f6307152a6</span></p>
+  <p class="zacht" style="margin-top:18px"><span id="testversie">Testversie – nog niet verspreiden. · </span> <a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">6b64563cdf</span></p>
 </main>
 <script>
 (function () {
@@ -108,7 +108,7 @@
       KKYKC.zetRollen(d.rollen);
       $('blijfInfo').hidden = !KKYKC.aangemeldBlijvend();   /* B9 */
       $('balkTip').hidden = !(d.tester && d.rollen.length);
-      $('eigenBlok').hidden = d.rollen.indexOf('hoofdtrainer') < 0; $('eigenToestel').checked = KKYKC.eigenToestel();   /* B3i */
+      $('eigenBlok').hidden = d.rollen.indexOf('hoofdtrainer') < 0 && d.rollen.indexOf('trainer') < 0;   /* D: ook trainers (Mijn groepen) */ $('eigenToestel').checked = KKYKC.eigenToestel();   /* B3i */
       var start = KKYKC.startpagina(d.rollen); if (start && !/[?&]blijf=1/.test(location.search)) { location.replace(start); return; }
       KKYKC.balk();
     }, function (e) {
