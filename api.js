@@ -1,4 +1,4 @@
-/* api.js – KKYKC-app (D, 30/11/2026: link 'Mijn groepen' voor trainers + vergeetToestel; C0, 30/11/2026: vaste navigatiebalk + niet afdrukken; B0, 18/11/2026; B4 19/11: service worker + melding nieuwe versie; B3c 19/11: navigatiebalk, rollen, voorladen in één aanroep, tijden in de console). Aanmelden met Google (enkel naam/e-mail, geen Drive) + aanroepen naar de API.
+/* api.js – KKYKC-app (E, 30/11/2026: KKYKC.sub = home + subpagina's; D, 30/11/2026: link 'Mijn groepen' voor trainers + vergeetToestel; C0, 30/11/2026: vaste navigatiebalk + niet afdrukken; B0, 18/11/2026; B4 19/11: service worker + melding nieuwe versie; B3c 19/11: navigatiebalk, rollen, voorladen in één aanroep, tijden in de console). Aanmelden met Google (enkel naam/e-mail, geen Drive) + aanroepen naar de API.
    Aanmeldbewijs en rol(len) in sessionStorage (weg bij sluiten van het tabblad of bij afmelden).
    B9 (24/11/2026): keuze "Aangemeld blijven" onder de Google-knop → de API geeft een eigen sessiebewijs (30 dagen, schuift op bij gebruik, max. 180 dagen)
    dat ook in localStorage staat ('kkykc_sessie'), zodat de app na het sluiten aangemeld blijft. Afmelden wist het; 'Afmelden op al mijn toestellen' maakt
@@ -257,6 +257,72 @@
     vergeet: function () { var a = acct(); Array.prototype.slice.call(arguments).forEach(function (f) { geheugenWis(f); Object.keys(VOOR).forEach(function (k) { if (k.indexOf(f + '[') === 0) delete VOOR[k]; });
       if (a) tWis(function (k) { return k.indexOf(a + '|' + f + '[') === 0; }); }); },
     zetRollen: function (r) { try { if (token) sessionStorage.setItem(ROL, JSON.stringify({ t: token.slice(-24), r: r })); } catch (e) {} },
+    /* E (30/11/2026): gedeeld navigatiepatroon HOME + subpagina's (alle pagina's werken hetzelfde).
+       Een pagina roept KKYKC.sub.start({ home: 'Mijn trainingen', routes: { kalender: 'Kalender', … }, toon: function (route) {…}, open: function () { return dialoog open; } }).
+       route '' = home; een subpagina = hash #route (deeplink en verversen werken). Terug naar home: knop in de kop (KKYKC.sub.kop), tik op de eigen pagina
+       in de balk, terugknop van browser/gsm (hash in de geschiedenis), Escape, veeg van de linkerrand (enkel als app op iPhone: daar is geen terugknop of -gebaar).
+       Bij het openen zonder hash: altijd de home. Onbekende hash → home. Enkel weergave: geen gegevens, geen opslag. */
+    sub: (function () {
+      var S = null, X = null, homeY = 0, veeg = null;   /* X: pagina met een eigen router (dashboard, E3) – enkel balk/Esc/kop/tegels van hier */
+      function esc(s) { return String(s == null ? '' : s).replace(/[&<>'"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]; }); }
+      function lees() { var h = ''; try { h = decodeURIComponent((location.hash || '').slice(1)); } catch (e) {} return S && Object.prototype.hasOwnProperty.call(S.routes, h) ? h : ''; }
+      function wisHash() { if (location.hash && !lees()) { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} } }   /* onbekende of oude hash → home zonder hash */
+      function teken(focus) {
+        if (!S) return; var r = lees(), vorig = S.huidig; S.huidig = r;
+        try { document.title = 'KKYKC – ' + S.home + (r ? ' · ' + S.routes[r] : ''); } catch (e) {}
+        S.toon(r);
+        if (!focus) return;
+        if (r) { window.scrollTo(0, 0); var t = document.getElementById('kkykcSubTitel'); if (t) { try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); } } }
+        else if (vorig) window.scrollTo(0, homeY);
+      }
+      function stijl() {
+        if (document.getElementById('kkykcSubStijl')) return; var s = document.createElement('style'); s.id = 'kkykcSubStijl';
+        s.textContent = '.kkykc-sub-kop{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:6px 0 4px}' +
+          '.kkykc-sub-terug{min-height:44px;padding:8px 14px;border-radius:22px;border:1px solid var(--ln,#d0c4b6);background:var(--kaart,#fffbf6);color:inherit;font:inherit;font-weight:bold;cursor:pointer}' +
+          '.kkykc-sub-kop h2{flex:1 1 100%;margin:6px 0 0}.kkykc-sub-kop h2:focus{outline:none}' +
+          '.kkykc-tegels{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin:12px 0}' +
+          '.kkykc-tegel{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:10px 12px;border-radius:10px;border:1px solid var(--ln,#d0c4b6);border-left:4px solid var(--or,#c96008);background:var(--kaart,#fffbf6);color:inherit;text-decoration:none}' +
+          '.kkykc-tegel b{font-size:15px}.kkykc-tegel span{font-size:13px;color:var(--mu,#6e6257);margin-top:2px}.kkykc-tegel:focus-visible,.kkykc-sub-terug:focus-visible{outline:3px solid var(--or,#c96008);outline-offset:2px}' +
+          '@media (max-width:480px){.kkykc-tegels{grid-template-columns:1fr 1fr}}' +
+          '@media print{.kkykc-sub-terug,.kkykc-tegels,.kkykc-home-actie{display:none!important}}';
+        document.head.appendChild(s);
+      }
+      return {
+        start: function (o) {
+          var eerste = !S;
+          S = { home: o.home, routes: o.routes || {}, toon: o.toon, open: o.open || function () { return false; }, huidig: '' };
+          stijl(); if (!eerste) return teken(false);
+          window.addEventListener('hashchange', function () { if (S.huidig === '' && lees()) { homeY = window.scrollY; S.stap = true; } else if (!lees()) { S.stap = false; wisHash(); } teken(true); });
+          window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.huidig && !S.open()) KKYKC.sub.naar(''); }, true);   /* capture: vóór de pagina een dialoog sluit (Esc sluit dan enkel de dialoog) */
+          if (window.navigator.standalone === true) {   /* iPhone-app (beginscherm): geen terugknop of -gebaar van de browser → zelf: veeg vanaf de linkerrand */
+            document.addEventListener('touchstart', function (e) { var t = e.touches[0]; veeg = S.huidig && e.touches.length === 1 && t.clientX < 24 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+            document.addEventListener('touchend', function (e) { if (!veeg) return; var t = e.changedTouches[0], dx = t.clientX - veeg.x, dy = Math.abs(t.clientY - veeg.y); veeg = null; if (dx > 70 && dy < 50 && !S.open()) KKYKC.sub.naar(''); }, { passive: true });
+          }
+          wisHash();
+          teken(false);
+        },
+        stijl: stijl,   /* E5: tegels ook op de startpagina */
+        route: function () { return lees(); },
+        actief: function () { return !!S || !!X; },
+        /* E3: pagina met een eigen router: { home: 'Dashboard', naarHome: function, opSub: function → true op een subpagina, open: function → dialoog open } */
+        extern: function (o) { var eerste = !X; X = o; stijl(); if (eerste) window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && X.opSub() && !X.open()) X.naarHome(); }, true); },
+        kopVrij: function (titel) { return '<div class="kkykc-sub-kop"><button type="button" class="kkykc-sub-terug" onclick="KKYKC.sub.naar(\'\')">&larr; ' + esc((S || X || {}).home || 'Home') + '</button><h2 id="kkykcSubTitel" tabindex="-1">' + esc(titel || '') + '</h2></div>'; },
+        tegelVrij: function (href, titel, kern) { return '<a class="kkykc-tegel" href="' + esc(href) + '" data-sub="' + esc(href.replace(/^#/, '')) + '"><b>' + esc(titel) + '</b>' + (kern ? '<span>' + esc(kern) + '</span>' : '') + '</a>'; },
+        /* naar(''): home – via de geschiedenis als je van de home kwam (zodat terug van de browser niet opnieuw de subpagina toont), anders vervangen */
+        naar: function (r) {
+          if (!S) { if (X && !r) X.naarHome(); return; } r = Object.prototype.hasOwnProperty.call(S.routes, r) ? r : ''; var cur = lees();
+          if (r === cur) { if (!r) window.scrollTo(0, 0); return; }
+          if (!r) { if (S.stap) { history.back(); return; } try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} return teken(true); }
+          location.hash = r;   /* nieuwe stap in de geschiedenis → hashchange tekent */
+        },
+        /* kop van een subpagina: knop terug naar de home + titel (h2, krijgt de focus) */
+        kop: function (r) { return '<div class="kkykc-sub-kop"><button type="button" class="kkykc-sub-terug" onclick="KKYKC.sub.naar(\'\')">&larr; ' + esc(S.home) + '</button>' +
+          '<h2 id="kkykcSubTitel" tabindex="-1">' + esc(S.routes[r] || '') + '</h2></div>'; },
+        /* tegel op de home: titel + kerngetal of status (zonder te klikken al iets zien) */
+        tegel: function (r, kern) { return '<a class="kkykc-tegel" href="#' + esc(r) + '" data-sub="' + esc(r) + '"><b>' + esc(S.routes[r] || r) + '</b>' + (kern ? '<span>' + esc(kern) + '</span>' : '') + '</a>'; },
+        tegels: function (lijst) { return '<nav class="kkykc-tegels" aria-label="Meer">' + lijst.map(function (x) { return KKYKC.sub.tegel(x[0], x[1]); }).join('') + '</nav>'; }
+      };
+    })(),
     /* B3c: startpagina per rol – Mijn trainingen (Koppeling) → anders hoofdtrainer: dashboard → trainer: trainersportaal */
     startpagina: function (r) { return r.indexOf('sporter') >= 0 ? 'mijn.html' : r.indexOf('hoofdtrainer') >= 0 ? 'dashboard.html' : r.indexOf('trainer') >= 0 ? 'trainers.html' : ''; },
     /* B3c/B3e: navigatiebalk bovenaan elke pagina. Altijd: de knop licht/donker (één instelling voor alle pagina's). Aangemeld met een rol: ook de
@@ -293,6 +359,7 @@
         P.forEach(function (x) {
           var a = document.createElement('a'); a.href = x[0]; a.textContent = x[1];
           var actief = hier === x[0]; if (actief) a.setAttribute('aria-current', 'page');
+          if (actief) a.onclick = function (e) { if (!KKYKC.sub.actief()) return; e.preventDefault(); KKYKC.sub.naar('');   /* E: eigen pagina in de balk = home (zonder herladen) */ };
           a.style.cssText = 'white-space:nowrap;text-decoration:none;padding:5px 12px;border-radius:14px;color:#fff;' + (actief ? 'background:#c96008;font-weight:bold' : 'background:#30363d');
           L.appendChild(a);
         });

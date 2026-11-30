@@ -25,7 +25,7 @@
   .kaart { border: 1px solid var(--kader); border-radius: 12px; padding: 20px; }
   .zacht { color: var(--zacht); font-size: 14px; }
   .fout { color: #c62828; }
-  button.lijn { margin-top: 16px; padding: 10px 18px; border-radius: 20px; border: 1px solid var(--kader); background: transparent; color: var(--tekst); font-size: 15px; cursor: pointer; }
+  button.lijn { min-height: 44px; margin-top: 16px; padding: 10px 18px; border-radius: 20px; border: 1px solid var(--kader); background: transparent; color: var(--tekst); font-size: 15px; cursor: pointer; }
   .chip { display: inline-block; padding: 3px 10px; margin: 2px 4px 2px 0; border-radius: 12px; background: var(--oranje); color: #fff; font-size: 13px; }
   #knop { margin-top: 14px; min-height: 44px; }
   #aanvraagNaam { display: block; padding: 9px; border-radius: 8px; border: 1px solid var(--kader); width: 100%; max-width: 340px; margin: 10px 0 0; background: var(--bg); color: var(--tekst); font-size: 15px; }
@@ -33,6 +33,7 @@
   .keuze label { border: 1px solid var(--kader); border-radius: 18px; padding: 7px 14px; cursor: pointer; }
   .keuze label:has(input:checked) { border-color: var(--oranje); background: color-mix(in srgb, var(--oranje) 14%, transparent); }
   .uitleg { border-left: 3px solid var(--oranje); padding: 2px 0 2px 12px; margin: 10px 0; }
+  #paginas { --kaart: var(--bg); --ln: var(--kader); --mu: var(--zacht); --or: var(--oranje); }   /* E5: tegels in de kleuren van deze pagina (ook donker) */
   a.hoofd { display: inline-block; margin-top: 12px; padding: 12px 20px; border-radius: 22px; background: var(--oranje); color: #fff; text-decoration: none; font-weight: bold; }
 </style>
 <script src="https://accounts.google.com/gsi/client" async></script>
@@ -51,7 +52,8 @@
     <div id="in" hidden>
       <p id="wie">Even geduld…</p>
       <p id="rollen"></p>
-      <p class="zacht" id="balkTip">Wissel van pagina met de balk bovenaan.</p>
+      <p class="zacht" id="balkTip">Wissel van pagina met de balk bovenaan of met de tegels hieronder.</p>
+      <nav id="paginas" class="kkykc-tegels" aria-label="Pagina's" hidden></nav>   <!-- E5: tegels per rol -->
       <div id="aanvraag" hidden>
         <h2 style="font-size:18px;margin:6px 0 8px" id="aanvraagKop">Testtoegang aanvragen</h2>
         <p id="aanvraagTekst"></p>
@@ -73,6 +75,9 @@
           <p class="zacht" id="aanvraagUitleg">De hoofdtrainer keurt je aanvraag goed in de app. Je hoeft geen toegang tot je Drive te geven.</p>
         </div>
       </div>
+      <section id="instellingen" aria-labelledby="instKop" style="border-top:1px solid var(--kader);margin-top:16px;padding-top:6px">   <!-- E5: alles over dit toestel en je aanmelding op 1 plek -->
+      <h2 id="instKop" style="font-size:18px;margin:6px 0 8px">Instellingen</h2>
+      <p style="margin:4px 0"><button class="lijn" id="themaIndex" type="button" style="margin-top:4px">Licht / donker wisselen</button></p>
       <div id="eigenBlok" hidden class="uitleg">
         <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="eigenToestel" style="margin-top:3px">
           <span><b>Dit is mijn eigen toestel</b>: gegevens van het dashboard (trainers: Mijn groepen) hier onthouden (max. 7 dagen), zodat het meteen opent.<br>
@@ -81,9 +86,10 @@
       <button class="lijn" id="afmelden">Afmelden</button>
       <button class="lijn" id="afmeldenOveral" title="Ook op je andere toestellen waar je 'Aangemeld blijven' koos">Afmelden op al mijn toestellen</button>
       <p class="zacht" id="blijfInfo" hidden>Je blijft op dit toestel aangemeld (30 dagen, verlengt bij gebruik).</p>
+      </section>
     </div>
   </div>
-  <p class="zacht" style="margin-top:18px"><span id="testversie">Testversie – nog niet verspreiden. · </span> <a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">b37f439eec</span></p>
+  <p class="zacht" style="margin-top:18px"><span id="testversie">Testversie – nog niet verspreiden. · </span> <a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">04ef4d11f5</span></p>
 </main>
 <script>
 (function () {
@@ -110,12 +116,23 @@
       $('balkTip').hidden = !(d.tester && d.rollen.length);
       $('eigenBlok').hidden = d.rollen.indexOf('hoofdtrainer') < 0 && d.rollen.indexOf('trainer') < 0;   /* D: ook trainers (Mijn groepen) */ $('eigenToestel').checked = KKYKC.eigenToestel();   /* B3i */
       var start = KKYKC.startpagina(d.rollen); if (start && !/[?&]blijf=1/.test(location.search)) { location.replace(start); return; }
-      KKYKC.balk();
+      KKYKC.balk(); paginas(d.rollen);
     }, function (e) {
       if (e.code === 'token' || e.code === 'verlopen' || e.code === 'aud') { toon(false); $('knop').textContent = ''; KKYKC.knop($('knop')); tekst($('melding'), e.message, true); }
       else tekst($('wie'), e.message, true);
     });
   }
+  /* E5: tegels per rol (zelfde regels als de balk; de API controleert elke aanroep opnieuw) */
+  function paginas(r) {
+    var heeft = function (l) { return r.some(function (x) { return l.indexOf(x) >= 0; }); }, T = [];
+    if (heeft(['sporter'])) T.push(['mijn.html', 'Mijn trainingen', 'planning, invullen, vorm en testen']);
+    if (heeft(['trainer', 'hoofdtrainer'])) T.push(['trainers.html', 'Trainersportaal', 'trainingen bevestigen, opmerkingen, notities']);
+    if (heeft(['hoofdtrainer'])) T.push(['dashboard.html', 'Dashboard', 'signalen, groepsanalyse, beheer']);
+    else if (heeft(['trainer'])) T.push(['dashboard.html', 'Mijn groepen', 'signalen en sporters van je groepen']);
+    if (heeft(['hoofdtrainer'])) T.push(['planner.html', 'Planner', 'weken plannen en publiceren']);
+    KKYKC.sub.stijl(); $('paginas').innerHTML = T.map(function (x) { return KKYKC.sub.tegelVrij(x[0], x[1], x[2]); }).join(''); $('paginas').hidden = !T.length;
+  }
+  $('themaIndex').onclick = function () { var k = document.getElementById('kkykcThema'); if (k) k.click(); };
   var ROLNAAM = { sporter: 'sporter', trainer: 'trainer', hoofd: 'hoofdtrainer' };
   function gekozenRol() { var x = document.querySelector('input[name=rol]:checked'); return x ? x.value : 'sporter'; }
   function aanvraagToon(d) {

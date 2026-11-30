@@ -1581,5 +1581,40 @@ openEditor = function(s0){
     " Week-TSS, evaluatie en generator in de planner blijven op het plan.</div>";
   kop.parentNode.insertBefore(b, kop.nextSibling);
 };
+/* ---------- E4 (30/11/2026): planner – kleine aanpassing (werkinstrument, geen herindeling) ----------
+   Bovenaan 1 statusregel: deze week en volgende week (gepubliceerd / niet gepubliceerd / beheerd in het schema), tik = naar die week.
+   Bron: S.d.weken (getPlannerData, al geladen) en S.d.vandaag. De bibliotheekkolom staat al standaard dicht (knop Bibliotheek). Enkel weergave. */
+(function(){
+  var st = document.createElement("style");
+  st.textContent = "#e4status{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:13.5px}" +
+    "#e4status button{min-height:44px;padding:6px 12px;border:1px solid var(--line);border-left:4px solid var(--or);border-radius:10px;background:var(--panel);color:var(--fg);font:inherit;cursor:pointer;text-align:left}" +
+    "#e4status button[aria-current=true]{outline:2px solid var(--or)}" +
+    "@media print{#e4status{display:none}}";
+  document.head.appendChild(st);
+})();
+function e4Weken(){
+  if (!S.d || !S.d.weken || !S.d.vandaag) return [];
+  var dn = function(s){ var p = String(s).split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5; }, v = dn(S.d.vandaag), l = S.d.weken.slice().sort(function(a, b){ return a.week - b.week; });
+  var i = -1; l.forEach(function(w, k){ var m = dn(w.maandag); if (v >= m && v < m + 7) i = k; });
+  if (i < 0) return [];
+  return [["Deze week", l[i]], ["Volgende week", l[i + 1]]].filter(function(x){ return x[1]; });
+}
+function e4Status(){
+  var kop = document.getElementById("weekkop"); if (!kop) return;
+  var oud = document.getElementById("e4status"); if (oud) oud.remove();
+  var l = e4Weken(); if (!l.length) return;
+  var d = document.createElement("div"); d.id = "e4status"; d.setAttribute("role", "group"); d.setAttribute("aria-label", "Status deze en volgende week");
+  l.forEach(function(x){
+    var w = x[1], b = document.createElement("button"); b.type = "button"; b.setAttribute("data-e4w", w.week);
+    var st = w.eigenaar !== "webapp" ? "beheerd in het schema" : w.gepubliceerd ? "gepubliceerd ✓" : "niet gepubliceerd";
+    b.innerHTML = "<b>" + esc(x[0]) + " · W" + w.week + "</b> <span class='pil " + (w.eigenaar !== "webapp" ? "p-grijs" : w.gepubliceerd ? "p-ok" : "p-bad") + "'>" + esc(st) + "</span>";
+    if (w.week === S.week && w.jaar === S.jaar) b.setAttribute("aria-current", "true");
+    b.onclick = function(){ if (w.week !== S.week || w.jaar !== S.jaar) laad(w.jaar, w.week); };
+    d.appendChild(b);
+  });
+  kop.parentNode.insertBefore(d, kop);
+}
+var e4WeekkopOud = toonWeekkop;
+toonWeekkop = function(){ var r = e4WeekkopOud.apply(this, arguments); try { e4Status(); } catch (e) { console.warn("E4", e); } return r; };
 </script>
 </body></html>

@@ -1261,4 +1261,136 @@ notDialoog = function(groep, p){
     }, function(e){ o.querySelector("#fout").textContent = (e && e.message) || "Bewaren mislukt."; ok.disabled = false; });
   };
 };
+/* ---------- E2 (30/11/2026): HOME + subpagina's (KKYKC.sub in api.js) ----------
+   Home = wat een trainer vlak voor of na een training nodig heeft: eerstvolgende training van mijn groep(en) (1 groep: volledige kaart met ✓/✎;
+   meer groepen of hoofdtrainer: 1 regel per groep, tik = kaart) · nog te bevestigen · opmerkingen van sporters (laatste 7 d, pijn/ziek eerst) · open notities.
+   Tegels → subpagina's: Planning, Bibliotheek, Team, Info (de bestaande tabbladen, ongewijzigd) en Opmerkingen, Notities (eigen subpagina, zelfde inhoud
+   als de dialogen). Mijn groepen: hoofdtrainer A/B/C; trainer via getMijnGroepen (bestaande leesfunctie, geen nieuw recht). Niets extra bewaard. */
+var E2 = { routes: { planning: "Planning", opmerkingen: "Opmerkingen van sporters", notities: "Notities", bib: "Bibliotheek", team: "Team", info: "Info" },
+  r: "", groepen: null, hoofd: false, bezig: false, laadt: false, t: null };
+(function(){
+  var st = document.createElement("style");
+  st.textContent = "#htabs{display:none!important}" +
+    "body{--kaart:var(--panel);--ln:var(--line);--mu:var(--muted)}" +
+    "body.appuit #e2kop{display:none}" +
+    ".e2grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin:8px 0}" +
+    ".e2kaart{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0}.e2grid .e2kaart{margin:0}" +
+    ".e2kaart>h2{font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;border:0;padding:0}" +
+    ".e2kaart .kaart{border:0;background:transparent;padding:0;margin:0}" +
+    ".e2rij{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;width:100%;min-height:44px;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;color:inherit;font:inherit;padding:6px 2px;cursor:pointer}" +
+    ".e2rij:first-of-type{border-top:0}.e2rij .meta{flex:1 1 100%}" +
+    ".e2opm{border-top:1px solid var(--line);padding:6px 2px}.e2opm:first-of-type{border-top:0}" +
+    ".e2meer{display:inline-block;min-height:44px;line-height:44px;color:var(--or-ink);font-weight:bold;text-decoration:none}" +
+    ".e2n{font-size:22px;font-weight:bold;margin-right:6px}" +
+    "@media print{.e2meer{display:none}}";
+  document.head.appendChild(st);
+  var w = document.querySelector(".wrap"), m = document.getElementById("meldingen"), vp = document.getElementById("v-planning");
+  var kop = document.createElement("div"); kop.id = "e2kop"; w.insertBefore(kop, vp);
+  [["v-home", false], ["v-opm", true], ["v-not", true]].forEach(function(x){ var s = document.createElement("section"); s.id = x[0]; s.hidden = x[1]; w.insertBefore(s, vp); });
+})();
+function e2Groepen(){
+  if (E2.groepen || E2.laadt || !S.meta || !KKYKC.aangemeld()) return;   /* pas na het laden (aangemeld); anders later opnieuw */
+  E2.laadt = true;
+  KKYKC.rollen().then(function(r){
+    if (r.indexOf("hoofdtrainer") >= 0){ E2.hoofd = true; return ["A", "B", "C"]; }
+    return gs("getMijnGroepen").then(function(x){ var g = (x && x.groepen) || []; E2.geen = !g.length; return g.length ? g : ["A", "B", "C"]; });
+  }).then(function(g){ E2.groepen = g; }, function(){ E2.groepen = ["A", "B", "C"]; E2.geen = true; }).then(function(){ E2.laadt = false; e2Ververs(); });
+}
+function e2G(){ return E2.groepen || ["A", "B", "C"]; }
+function e2Ververs(){ clearTimeout(E2.t); E2.t = setTimeout(function(){ if (E2.r === "" || E2.r === "opmerkingen" || E2.r === "notities") e2Toon(E2.r); }, 0); }
+function e2Weken(){ return Object.keys((S.meta && S.meta.weken) || {}).map(Number).sort(function(a, b){ return a - b; }); }
+function e2Volgende(g){
+  var vd = VANDAAG(), l = [];
+  e2Weken().forEach(function(w){ sessies(g, w).forEach(function(p){ var it = S.items[p.cel]; if (p.dn >= vd && !(it && it.status === "niet_doorgegaan")) l.push(p); }); });
+  l.sort(function(a, b){ return a.dn - b.dn || String(a.dd).localeCompare(String(b.dd)); });
+  return l[0] || null;
+}
+function e2Kort(p){ return DAGEN[wd(p.dn)].slice(0, 2) + " " + ddmm(p.dn) + (p.dd ? " · " + p.dd : "") + " · groep " + p.groep + " · " + (p.type || ""); }
+function e2Rij(p, extra){ return "<button type='button' class='e2rij' data-e2open='" + esc(p.cel) + "'><b>" + esc(e2Kort(p)) + "</b>" + (extra || "") + "</button>"; }
+function e2OpmL(dagen){ var g = e2G(), grens = opmGrens(dagen); return (O.items || []).filter(function(o){ return o.d >= grens && g.indexOf(o.g) >= 0; }); }
+function e2NotL(){ var g = e2G(); return (B.notities || []).filter(function(n){ return !n.klaar && (g.indexOf(n.groep) >= 0 || n.groep === "Alle"); }); }
+function e2TebevL(){ var tb = teBevestigen(), l = []; e2G().forEach(function(g){ (tb[g] || []).forEach(function(p){ l.push(p); }); }); return l.sort(function(a, b){ return b.dn - a.dn; }); }
+function e2Kaart(id, titel, inhoud){ return "<section class='e2kaart' data-blok='" + id + "' aria-labelledby='e2k-" + id + "'><h2 id='e2k-" + id + "'>" + esc(titel) + "</h2>" + inhoud + "</section>"; }
+function e2Home(){
+  var el = document.getElementById("v-home");
+  if (!S.meta){ el.innerHTML = "<div class='leeg'>Planning laden…</div>"; return; }
+  e2Groepen();
+  var g = e2G(), h = "";
+  if (E2.geen && !E2.hoofd) h += "<div class='melding'>Je bent (nog) aan geen groep gekoppeld. Je ziet alle groepen; vraag een hoofdtrainer om je naam te kiezen in Toegangsbeheer.</div>";
+  /* 1. eerstvolgende training */
+  var volg = g.map(function(x){ return e2Volgende(x); }).filter(Boolean);
+  if (!volg.length) h += e2Kaart("volgende", "Eerstvolgende training", "<p class='meta'>Geen geplande trainingen in de geladen weken.</p>");
+  else if (volg.length === 1 && g.length === 1) h += e2Kaart("volgende", "Eerstvolgende training · " + DAGEN[wd(volg[0].dn)] + " " + ddmm(volg[0].dn) + (volg[0].dn === VANDAAG() ? " · vandaag" : ""), kaart(volg[0]));
+  else h += e2Kaart("volgende", "Eerstvolgende training per groep", volg.map(function(p){ return e2Rij(p, "<span class='meta'>" + esc((p.inh || "").slice(0, 90)) + (p.dn === VANDAAG() ? " · vandaag" : "") + "</span>"); }).join(""));
+  /* 2–4 */
+  var tb = e2TebevL(), opm = e2OpmL(7), nots = e2NotL();
+  var ernst = function(o){ return (o.l || []).some(function(k){ return k === "pijn" || k === "ziek"; }) ? 0 : 1; };
+  opm.sort(function(a, b){ return ernst(a) - ernst(b) || String(b.d).localeCompare(String(a.d)); });
+  var bl = "";
+  bl += e2Kaart("tebev", "Nog te bevestigen", tb.length ? "<span class='e2n'>" + tb.length + "</span><span class='meta'>t.e.m. vandaag (donderdag telt niet)</span>" + tb.slice(0, 4).map(function(p){ return e2Rij(p); }).join("") + (tb.length > 4 ? "<a class='e2meer' href='#planning'>Naar de planning →</a>" : "")
+    : "<p>Alles bevestigd ✓</p>");
+  bl += e2Kaart("opm", "Opmerkingen · laatste 7 dagen", O.fout && !O.items.length ? "<p class='meta'>Niet beschikbaar (" + esc(O.fout) + ").</p>" : opm.length ? "<span class='e2n'>" + opm.length + "</span>" + opm.slice(0, 4).map(function(o){
+      var naam = "<b>" + esc(o.n) + "</b>", nm = o.sp ? "<a class='opmsp' style='color:inherit' href='dashboard.html#sporter-" + encodeURIComponent(o.n) + "'>" + naam + "</a>" : naam;
+      return "<div class='e2opm'>" + nm + " · " + esc(o.g) + " · " + ddmm(dnIso(o.d)) + " " + (o.l || []).filter(function(k){ return k !== "ander"; }).map(function(k){ return "<span class='pil " + OPM_KLAS[k] + "'>" + esc(OPM_LAB[k]) + "</span>"; }).join(" ") + "</div>"; }).join("") +
+      "<a class='e2meer' href='#opmerkingen'>Alle opmerkingen →</a>" : "<p class='meta'>Geen opmerkingen in de laatste 7 dagen.</p>");
+  bl += e2Kaart("not", "Open notities", nots.length ? "<span class='e2n'>" + nots.length + "</span>" + nots.slice(0, 3).map(function(n){ return "<div class='e2opm'>" + (n.sp ? "<b>" + esc(n.sp) + "</b> · " : "") + esc(String(n.tekst || "").slice(0, 90)) + (String(n.tekst || "").length > 90 ? "…" : "") + " <span class='meta'>· groep " + esc(n.groep) + "</span></div>"; }).join("") +
+      "<a class='e2meer' href='#notities'>Alle notities →</a>" : "<p class='meta'>Geen open notities.</p><a class='e2meer' href='#notities'>Notitie schrijven →</a>");
+  h += "<div class='e2grid'>" + bl + "</div>";
+  /* tegels met kerngetal */
+  var nOpm = e2OpmL(21).length, nPl = B.bib ? plannen().filter(function(p){ return !p.gearchiveerd; }).length : null;
+  h += KKYKC.sub.tegels([["planning", "week " + huidigeWeek() + (tb.length ? " · " + tb.length + " te bevestigen" : "")], ["opmerkingen", nOpm + " (21 d)"], ["notities", nots.length + " open"],
+    ["bib", nPl == null ? "" : nPl + (nPl === 1 ? " plan" : " plannen")], ["team", "trainersstructuur"], ["info", "voor trainers"]]);
+  el.innerHTML = h;
+  el.querySelectorAll("[data-e2open]").forEach(function(b){ b.onclick = function(){ openKaart(b.getAttribute("data-e2open")); }; });
+  el.querySelectorAll(".kaart [data-act]").forEach(function(b){ b.onclick = function(){ kaartActie(b.closest(".kaart").getAttribute("data-cel"), b.getAttribute("data-act")); }; });
+}
+/* Opmerkingen als subpagina: zelfde filters en lijst als de dialoog (opmDialoog) */
+function e2Opm(){
+  var el = document.getElementById("v-opm"), g = opmGrens(O.dagen), l = (O.items || []).filter(function(x){ return x.d >= g && (!O.groep || x.g === O.groep) && (!O.label || (x.l || []).indexOf(O.label) >= 0); });
+  var chip = function(attr, v, cur, t){ return "<button type='button' " + attr + "='" + v + "' aria-pressed='" + (cur === v) + "'>" + t + "</button>"; };
+  var grp = E2.hoofd || !E2.groepen ? ["A", "B", "C"] : E2.groepen;
+  el.innerHTML = "<p class='meta'>Uit het trainingsformulier en de logboeken" + (O.bijgewerkt ? ", bijgewerkt " + esc(O.bijgewerkt.replace("T", " ")) : "") + ". Labels zijn trefwoorden, geen interpretatie. Vertrouwelijk: niet doorsturen of kopiëren naar andere kanalen.</p>" +
+    "<div class='tabs chips' role='group' aria-label='Groep'>" + chip("data-og", "", O.groep, "Alle groepen") + grp.map(function(x){ return chip("data-og", x, O.groep, "Groep " + x); }).join("") + "</div>" +
+    "<div class='tabs chips' role='group' aria-label='Periode'>" + [7, 14, 21].map(function(n){ return chip("data-od", String(n), String(O.dagen), "laatste " + n + " d"); }).join("") + "</div>" +
+    "<div class='tabs chips' role='group' aria-label='Label'>" + chip("data-ol", "", O.label, "Alle") + Object.keys(OPM_LAB).map(function(k){ return chip("data-ol", k, O.label, OPM_LAB[k]); }).join("") + "</div>" +
+    "<div>" + (O.fout && !O.items.length ? "<p class='meta'>Niet beschikbaar (" + esc(O.fout) + ").</p>" : l.length ? l.map(opmItem).join("") : "<p class='meta'>Geen opmerkingen voor deze keuze.</p>") + "</div>" +
+    (O.ingekort ? "<p class='meta'>Lijst ingekort (te veel tekst); de oudste opmerkingen ontbreken.</p>" : "");
+  el.querySelectorAll("[data-og]").forEach(function(b){ b.onclick = function(){ O.groep = b.getAttribute("data-og"); e2Opm(); }; });
+  el.querySelectorAll("[data-od]").forEach(function(b){ b.onclick = function(){ O.dagen = Number(b.getAttribute("data-od")); e2Opm(); }; });
+  el.querySelectorAll("[data-ol]").forEach(function(b){ b.onclick = function(){ O.label = b.getAttribute("data-ol"); e2Opm(); }; });
+  el.querySelectorAll("[data-opmopen]").forEach(function(b){ b.onclick = function(){ openKaart(b.getAttribute("data-opmopen")); }; });
+}
+/* Notities als subpagina: open notities van mijn groepen + Afgehandeld; nieuwe notitie via de bestaande dialoog (met 'Over sporter') */
+function e2Not(){
+  var el = document.getElementById("v-not"), l = e2NotL();
+  el.innerHTML = "<p class='meta'>Voor wat de volgende trainer moet weten. Gaat het over één sporter? Kies die in de dialoog: dan zien enkel de trainers van die groep en de hoofdtrainers de notitie. Geen medische gegevens.</p>" +
+    "<p><button type='button' class='btn' id='e2nieuw'>+ Nieuwe notitie</button></p><div id='e2nl'>" + notLijstHtml(l) + "</div><div id='e2fout' class='fout' role='alert'></div>";
+  el.querySelector("#e2nieuw").onclick = function(){
+    notDialoog(E2.groepen && E2.groepen.length === 1 && !E2.hoofd ? E2.groepen[0] : "");
+    var o = document.getElementById("dlg"); if (!o) return;
+    var mo = new MutationObserver(function(){ if (!o.isConnected){ mo.disconnect(); e2Ververs(); } }); mo.observe(document.body, { childList: true });
+  };
+  el.querySelectorAll("[data-klaar]").forEach(function(b){ b.onclick = function(){ b.disabled = true;
+    gs("sluitNotitie", b.getAttribute("data-klaar")).then(function(r){ B.notities = r; e2Not(); }, function(e){ el.querySelector("#e2fout").textContent = (e && e.message) || "Mislukt."; b.disabled = false; }); }; });
+}
+function e2Toon(r){
+  E2.r = r;
+  var kop = document.getElementById("e2kop");
+  ["v-home", "v-opm", "v-not"].forEach(function(id){ document.getElementById(id).hidden = true; });
+  var verberg = function(){ ["planning", "bib", "team", "info"].forEach(function(k){ var s = document.getElementById("v-" + k); if (s) s.hidden = true; }); };
+  if (!r){ kop.innerHTML = ""; verberg(); B.tab = "home"; document.getElementById("v-home").hidden = false; e2Home(); return; }
+  kop.innerHTML = KKYKC.sub.kop(r);
+  if (r === "opmerkingen" || r === "notities"){ verberg(); B.tab = r; var s = document.getElementById(r === "opmerkingen" ? "v-opm" : "v-not"); s.hidden = false;
+    if (!S.meta){ s.innerHTML = "<div class='leeg'>Laden…</div>"; return; }
+    e2Groepen(); if (r === "opmerkingen") e2Opm(); else e2Not(); return; }
+  E2.bezig = true; try { e2ToonTabOud(r); } finally { E2.bezig = false; }
+}
+/* de pagina roept toonTab na het laden en na 'Vernieuwen' → de huidige route opnieuw tonen (home eerst, tenzij een deeplink) */
+var e2ToonTabOud = toonTab;
+toonTab = function(t){ if (E2.bezig) return e2ToonTabOud(t); e2Toon(KKYKC.sub.route()); };
+var e2MeldingOud = melding;
+melding = function(){ var r = e2MeldingOud.apply(this, arguments); e2Ververs(); return r; };   /* na bevestigen, notitie … de home/lijsten bijwerken */
+KKYKC.sub.start({ home: "Trainersportaal", routes: E2.routes, toon: e2Toon, open: function(){ return !!document.querySelector(".ovl"); } });
+var e2AfmeldenOud = appAfmelden;
+appAfmelden = function(){ E2.groepen = null; E2.geen = false; E2.hoofd = false; return e2AfmeldenOud.apply(this, arguments); };   /* ander account → groepen opnieuw */
 </script></body></html>

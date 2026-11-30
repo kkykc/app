@@ -87,6 +87,15 @@ h3{margin:14px 0 6px}
 svg.pmc text{fill:var(--mu);font-family:Arial,Helvetica,sans-serif;font-size:11px}svg.pmc .grid{stroke:var(--ln)}
 .legende i.bol{width:9px;height:9px;border:0;border-radius:50%}
 details.ex{border-color:var(--ln)}
+/* E1 (30/11/2026, app): home + subpagina's */
+.weergave button{min-height:44px}
+.mt-home-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:8px 0}
+.mt-kaart{background:var(--kaart);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin:8px 0}
+.mt-home-grid .mt-kaart{margin:0}
+.mt-kaart h2{font-size:12.5px;font-weight:bold;color:var(--mu);border:0;margin:0 0 4px;padding:0;text-transform:uppercase;letter-spacing:.03em}
+.mt-kaart .dag{border:0;background:transparent;padding:0;margin:0}
+.mt-kaart .v{font-size:18px;font-weight:bold;margin:2px 0}
+a.knop.kkykc-home-actie{display:block;text-align:center;min-height:48px;line-height:28px;margin:10px 0}
 </style></head>
 <body>
 <header><div class="hin"><div><h1>Mijn trainingen</h1><div id="wie">Laden…</div></div>
@@ -371,34 +380,38 @@ function planBlok(p, ingevuld){
   if (p.lm) h += '<div class="mu">Land: ' + fmt(p.lm, 0) + ' min ' + esc(p.lt || '') + '</div>';
   return h + '</div>';
 }
+/* E1: één geplande training als kaart (lijst en home: volgende training) */
+function dagKaart(p, i){
+  return '<div class="dag"><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</b>' + chip(i) + tlPil(p) +
+    '<div class="inh">' + esc(p.inh) + (extraTekst(p) ? '<br>' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p) +
+    (p.duur ? '<div class="mu">± ' + Math.round(p.duur) + ' min' + (p.km ? ' · ± ' + String(Math.round(p.km * 10) / 10).replace('.', ',') + ' km' : '') + '</div>' : '') + '</div>';
+}
 function lijst(){
   var h = '<h2>Komende 2 weken</h2>', vand = D.vandaag, n = 0;
   D.plan.forEach(function(p, i){
     if (p.d < vand) return; n++;
-    h += '<div class="dag"><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</b>' + chip(i) + tlPil(p) +
-      '<div class="inh">' + esc(p.inh) + (extraTekst(p) ? '<br>' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p) +
-      (p.duur ? '<div class="mu">± ' + Math.round(p.duur) + ' min' + (p.km ? ' · ± ' + String(Math.round(p.km * 10) / 10).replace('.', ',') + ' km' : '') + '</div>' : '') + '</div>';
+    h += dagKaart(p, i);
   });
   if (!n) h += '<p class="mu">Er staat nog niets gepland voor jouw groep.</p>';
   return h;
 }
 function kiesWeergave(w){ WEERGAVE = w; try { localStorage.setItem('kkykc-mt-weergave', w); } catch (e) {} teken(); }
-function teken(){
-  document.getElementById('wie').textContent = D.naam + ' · groep ' + D.groep + ' · ' + D.jaar;
-  var h = blokBoodschap() + '<div class="balk"><a class="knop" href="' + esc(D.form_url) + '" target="_blank" rel="noopener">Training invullen</a>' +
-    '<div class="weergave" role="group" aria-label="Weergave"><button type="button" aria-pressed="' + (WEERGAVE === 'kalender') + '" onclick="kiesWeergave(\'kalender\')">&#128197; Kalender</button>' +
+/* E1 (30/11/2026): de pagina = HOME (4 blokken) + subpagina's (bron_b1/mijn_e1.js). De vroegere blokken staan ongewijzigd op hun subpagina. */
+function blokPlanning(){
+  var h = '<div class="balk"><div class="weergave" role="group" aria-label="Weergave"><button type="button" aria-pressed="' + (WEERGAVE === 'kalender') + '" onclick="kiesWeergave(\'kalender\')">&#128197; Kalender</button>' +
     '<button type="button" aria-pressed="' + (WEERGAVE === 'lijst') + '" onclick="kiesWeergave(\'lijst\')">&#9776; Lijst</button></div></div>';
-  if (WEERGAVE === 'kalender' && D.kal_van) h += '<h2>Kalender</h2>' + kalender();
-  else h += lijst();
-  h += '<h2>Mijn laatste trainingen</h2>';
-  if (!D.laatste.length) h += '<p class="mu">Nog niets ingevuld.</p>';
-  else h += '<div class="scroll"><table><thead><tr><th>Datum</th><th>Soort</th><th>km</th><th>Tijd</th><th>Gevoel</th><th>RPE</th></tr></thead><tbody>' +
+  return h + (WEERGAVE === 'kalender' && D.kal_van ? kalender() : lijst());
+}
+function blokLaatste(){
+  var h = '<h2>Mijn laatste trainingen</h2>';
+  if (!D.laatste.length) return h + '<p class="mu">Nog niets ingevuld.</p>' + mtInvulKnop();
+  return h + '<div class="scroll"><table><thead><tr><th>Datum</th><th>Soort</th><th>km</th><th>Tijd</th><th>Gevoel</th><th>RPE</th></tr></thead><tbody>' +
     D.laatste.map(function(t){ return '<tr><td>' + esc(datum(t.d)) + (t.dd ? ' ' + esc(t.dd) : '') + '</td><td>' + esc(t.soort) + (t.nota ? '<div class="mu">' + esc(t.nota) + '</div>' : '') +
       '</td><td>' + esc(t.afstand) + '</td><td>' + esc(t.tijd) + '</td><td>' + esc(t.gevoel) + '</td><td>' + esc(t.rpe) + '</td></tr>'; }).join('') + '</tbody></table></div>';
-  var J = null; try { J = jaarBeeld(); } catch (e) { J = null; }   /* B7: zonder jaarplanning (groep C, oude API) de vroegere blokken */
-  h += (J ? blokStatus(J) + blokPmc(J) + blokCompliance(J) : blokVorm() + blokWeken()) + blokTesten() + blokWedstrijden();   /* v8 · B7 */
-  h += '<p class="mu">Je ziet hier enkel je eigen gegevens. Iets niet juist? Pas het aan in je logboek of vraag het aan je trainer.</p>';
-  document.getElementById('inhoud').innerHTML = h;
+}
+function teken(){
+  document.getElementById('wie').textContent = D.naam + ' · groep ' + D.groep + ' · ' + D.jaar;
+  mtE1Teken();
 }
 /* ---------- v8 (11/11/2026): extra blokken uit de personenpagina van de Trainingscoach ----------
    Mijn vorm (fitheid/vermoeidheid/vorm uit je eigen logboek), Gepland en gedaan per week, Mijn testen, Mijn wedstrijden en de boodschap
@@ -608,10 +621,12 @@ function pctT(x){ return x == null || !isFinite(x) ? '–' : Math.round(x * 100)
 function complPilM(x, uitleg){ return '<span class="pil ' + (x == null ? 'p-grijs' : x >= 0.9 ? 'p-ok' : x >= 0.6 ? 'p-warn' : 'p-bad') + '"' + (uitleg ? ' title="' + esc(uitleg) + '"' : '') + '>' + pctT(x) + '</span>'; }
 
 /* ---- trainingsstatus ---- */
+/* E1: status (opbouw/onderhoud/afbouw) ook voor de home – [pil, woord, eerste zin, kleur] */
+function statusVan(p){ var dz = p.zo - p.nu; return dz > 2 ? ['p-ok', 'opbouw', 'Je bouwt fitheid op.', 'ok'] : dz < -2 ? ['p-bad', 'afbouw', 'Je fitheid daalt.', 'bad'] : ['p-warn', 'onderhoud', 'Je houdt je fitheid op peil, maar bouwt niet verder op.', 'warn']; }
 function blokStatus(J){
   var p = J.proj, h = '<h2>Mijn trainingsstatus</h2>';
   if (!p) return h + '<p class="mu">Nog te weinig ingevulde trainingen of planning om je trainingsstatus te berekenen (ingevulde trainingen in de laatste 4 weken en minstens 2 weken planning vooruit nodig).</p>';
-  var wk = Math.round(p.H / 7), dz = p.zo - p.nu, st = dz > 2 ? ['p-ok', 'opbouw', 'Je bouwt fitheid op.', 'ok'] : dz < -2 ? ['p-bad', 'afbouw', 'Je fitheid daalt.', 'bad'] : ['p-warn', 'onderhoud', 'Je houdt je fitheid op peil, maar bouwt niet verder op.', 'warn'];
+  var wk = Math.round(p.H / 7), dz = p.zo - p.nu, st = statusVan(p);
   var t = st[2] + ' Je deed de laatste 4 weken ' + pctT(p.r) + ' van de geplande belasting. Train je zo verder, dan gaat je fitheid de komende ' + wk + ' weken van ' + fmt(p.nu, 0) + ' naar ' + fmt(p.zo, 0) + '.';
   if (dz <= 2) t += ' Met één training per week extra kom je op ' + fmt(p.extra, 0) + (p.plan > p.zo + 1 ? ', als je het schema volledig volgt op ' + fmt(p.plan, 0) : '') + '.';
   if (p.plan < p.nu - 2) t += ' Ook het schema zelf plant de komende weken minder belasting (fitheid volgens plan ' + fmt(p.plan, 0) + '): dat is meestal bewust, bv. een rustweek of de aanloop naar een wedstrijd.';
@@ -742,6 +757,98 @@ function tlBlok(p){
         : p.tl.s === 'a' ? 'De trainer paste deze training aan' + (p.tl.r ? ' (' + (TL_REDEN_TXT[p.tl.r] || '') + ')' : '') + '.' : 'De trainer bevestigde: zoals gepland.';
   return '<div class="blok" style="border-left:4px solid var(--' + (p.tl.s === 'n' ? 'bad' : p.tl.s === 'a' ? 'warn' : 'ok') + ');padding-left:8px"><b>Trainer</b>' + esc(t) +
     (p.tl.inh ? '<div class="inh">Gedaan: ' + esc(p.tl.inh) + '</div>' : '') + (w.length ? '<div class="mu">' + esc(w.join(' · ')) + '. De vergelijking hieronder gebruikt de aangepaste waarden.</div>' : '') + '</div>';
+}
+
+/* ---------- E1 (30/11/2026, enkel de app): HOME + subpagina's ----------
+   Home = rustig eerste scherm met ENKEL: knop Training invullen · Volgende training · Status (B7: opbouw/onderhoud/afbouw) · Compliance van de vorige
+   ISO-week (ma–zo, zoals de weektabel) · Laatste 2 km-test. Al de rest via tegels → subpagina (KKYKC.sub in api.js: hash #route, knop
+   "← Mijn trainingen", balk, browser/gsm-terug, Esc). De blokken op de subpagina's zijn de bestaande blokken (ongewijzigde berekening).
+   Enkel weergave: geen nieuwe gegevens of aanroepen. */
+var MT_ROUTES = { kalender: 'Kalender', laatste: 'Mijn laatste trainingen', vorm: 'Mijn vorm en status', compliance: 'Mijn compliance', testen: 'Mijn testen', wedstrijden: 'Mijn wedstrijden' };
+var MT_J = null;
+function mtE1Teken(){
+  try { MT_J = jaarBeeld(); } catch (e) { MT_J = null; }   /* B7: zonder jaarplanning (groep C, oude API) de vroegere blokken */
+  if (!window.KKYKC || !KKYKC.sub){ document.getElementById('inhoud').innerHTML = mtHome(); return; }
+  KKYKC.sub.start({ home: 'Mijn trainingen', routes: MT_ROUTES, toon: mtToon,
+    open: function(){ var p = document.getElementById('pop'); return !!(p && p.style.display === 'flex'); } });
+}
+function mtToon(r){ document.getElementById('inhoud').innerHTML = r ? mtSub(r) : mtHome(); }
+function mtVoet(){ return '<p class="mu">Je ziet hier enkel je eigen gegevens. Iets niet juist? Pas het aan in je logboek of vraag het aan je trainer.</p>'; }
+function mtInvulKnop(){ return D.form_url ? '<a class="knop kkykc-home-actie" href="' + esc(D.form_url) + '" target="_blank" rel="noopener">Training invullen</a>' : ''; }
+function mtZonderKop(h){ return String(h || '').replace(/^\s*<h2[^>]*>[\s\S]*?<\/h2>/, ''); }   /* de titel staat al in de kop van de subpagina */
+function mtKaart(id, titel, inhoud){ return '<section class="mt-kaart" data-blok="' + id + '" aria-labelledby="mtk-' + id + '"><h2 id="mtk-' + id + '">' + esc(titel) + '</h2>' + inhoud + '</section>'; }
+
+/* ---- home-blokken ---- */
+function mtVolgendeI(){ var v = D.vandaag, i = -1; (D.plan || []).some(function(p, k){ if (p.d >= v && !tlN(p)){ i = k; return true; } return false; }); return i; }
+function mtHomeVolgende(){
+  var i = mtVolgendeI();
+  if (i < 0) return mtKaart('volgende', 'Volgende training', '<p class="mu">Er staat nog niets gepland voor jouw groep.</p>');
+  return mtKaart('volgende', 'Volgende training' + (D.plan[i].d === D.vandaag ? ' · vandaag' : ''), dagKaart(D.plan[i], i));
+}
+function mtHomeStatus(){
+  var J = MT_J;
+  if (J && J.proj){ var st = statusVan(J.proj); return mtKaart('status', 'Trainingsstatus', '<div class="v"><span class="pil ' + st[0] + '" style="font-size:15px">' + st[1] + '</span></div><div>' + esc(st[2]) + '</div>'); }
+  var r = null; if (!J){ try { r = vormReeks(); } catch (e) { r = null; } }
+  if (r){ var vand = dnr(D.vandaag), nu = r.filter(function(x){ return x.n === vand; })[0] || r[r.length - 1], tt = tsbTxt(nu.tsb);
+    return mtKaart('status', 'Vorm vandaag', '<div class="v"><span class="pil ' + tt[0] + '" style="font-size:15px">' + fmt(nu.tsb, 0) + ' · ' + tt[1] + '</span></div>'); }
+  return mtKaart('status', 'Trainingsstatus', '<div class="mu">Nog te weinig ingevulde trainingen of planning om je status te berekenen.</div>');
+}
+function mtVorigeWeek(){   /* vorige ISO-week (ma–zo): {w, u, b, compl, gelogd} of null als er niets gepland was */
+  var vand = dnr(D.vandaag), w = vand - wdag(vand) - 7;
+  if (MT_J){ var o = MT_J.compl.l1; return o ? { w: o.w, u: o.u, b: o.b, compl: o.compl, gelogd: o.gelogd } : { w: w, leeg: true }; }
+  var perDag = koppel(), gp = 0, gd = 0, iets = false;
+  Object.keys(perDag).forEach(function(k){ var n = Number(k); if (n < w || n > w + 6) return; var x = perDag[k]; if (x.l.length) iets = true;
+    x.p.forEach(function(p){ if (tlN(p)) return; gp++; if (p.log) gd++; }); });
+  return gp ? { w: w, u: gd, b: gp, compl: gd / gp, gelogd: iets } : { w: w, leeg: true };
+}
+function mtHomeCompliance(){
+  var o = mtVorigeWeek(), kop = 'Vorige week · W' + isoWeek(o.w);
+  if (o.leeg) return mtKaart('compliance', kop, '<div class="mu">Geen trainingen gepland.</div>');
+  if (!o.gelogd) return mtKaart('compliance', kop, '<div class="v"><span class="pil p-grijs">niets ingevuld</span></div><div class="mu">Vergeten? Je kunt trainingen nog achteraf invullen.</div>');
+  return mtKaart('compliance', kop, '<div class="v">' + complPilM(o.compl) + '</div><div>' + o.u + ' van ' + o.b + ' trainingen gedaan</div>');
+}
+function mtHomeTest(){
+  var P = D.prest || {}, l = (P.testen || []).filter(function(x){ return x.dist === 2000; });
+  if (!l.length) return mtKaart('test', 'Laatste 2 km-test', '<div class="mu">' + esc(P.testFout || 'Nog geen 2 km-test.') + '</div>');
+  var x = l[l.length - 1], v = l[l.length - 2], d = v ? x.s - v.s : null, wanneer = x.maand ? MT_MAANDEN[+x.d.slice(5, 7) - 1] + ' ' + x.d.slice(0, 4) : dmy(x.d);
+  return mtKaart('test', 'Laatste 2 km-test', '<div class="v">' + wfs(x.s) + ' <span class="mu" style="font-weight:normal">' + esc(wanneer) + '</span></div>' +
+    (d == null ? '<div class="mu">Eerste test</div>' : '<div><span class="pil ' + (d <= -10 ? 'p-ok' : d >= 10 ? 'p-bad' : 'p-warn') + '">' + (d > 0 ? '+' : '−') + Math.round(Math.abs(d)) + ' s</span> <span class="mu">t.o.v. de vorige test</span></div>'));
+}
+
+/* ---- tegels met een kerngetal ---- */
+function mtTegelKern(){
+  var J = MT_J, v = D.vandaag, n = (D.plan || []).filter(function(p){ return p.d >= v && !tlN(p); }).length, k = {};
+  k.kalender = n ? n + ' gepland' : 'niets gepland';
+  k.laatste = D.laatste && D.laatste.length ? 'laatst: ' + datum(D.laatste[0].d) : 'nog niets ingevuld';
+  if (J) k.vorm = 'vorm ' + fmt(J.tsb, 0) + ' · ' + tsbTxt(J.tsb)[1];
+  else { var r = null; try { r = vormReeks(); } catch (e) {} k.vorm = r ? 'vorm ' + fmt(r.filter(function(x){ return x.n === dnr(v); }).concat(r.slice(-1))[0].tsb, 0) : 'nog geen gegevens'; }
+  k.compliance = J ? 'laatste 4 weken ' + pctT(J.compl.vier) : 'per week';
+  var t = (D.prest || {}).testen || []; k.testen = t.length ? t.length + (t.length === 1 ? ' test' : ' testen') : 'nog geen';
+  var W = (D.prest || {}).wed, s = wedSeizoenen()[0], nw = 0;
+  if (W && s){ var g = {}; W.rij.concat(W.jeugd).forEach(function(x){ if (W.wed[x.w] && W.wed[x.w].s === s) g[x.w] = 1; }); nw = Object.keys(g).length; }
+  k.wedstrijden = nw ? nw + (nw === 1 ? ' wedstrijd' : ' wedstrijden') + ' (' + s + ')' : 'nog geen';
+  if (W && W.teksten && W.teksten.length) k.wedstrijden += ' · bericht';
+  return k;
+}
+function mtHome(){
+  var k = mtTegelKern();
+  return mtInvulKnop() + mtHomeVolgende() +
+    '<div class="mt-home-grid">' + mtHomeStatus() + mtHomeCompliance() + mtHomeTest() + '</div>' +
+    (window.KKYKC && KKYKC.sub ? KKYKC.sub.tegels(Object.keys(MT_ROUTES).map(function(r){ return [r, k[r]]; })) : '') + mtVoet();
+}
+
+/* ---- subpagina's: de bestaande blokken ---- */
+function mtSub(r){
+  var J = MT_J, h = KKYKC.sub.kop(r), b = '';
+  if (r === 'kalender') b = blokPlanning();
+  else if (r === 'laatste') b = mtZonderKop(blokLaatste());
+  else if (r === 'vorm') b = J ? blokStatus(J) + blokPmc(J) : blokVorm();
+  else if (r === 'compliance') b = J ? mtZonderKop(blokCompliance(J)) : blokWeken();
+  else if (r === 'testen') b = mtZonderKop(blokTesten());
+  else if (r === 'wedstrijden') b = blokBoodschap() + mtZonderKop(blokWedstrijden());
+  if (!b.replace(/<[^>]*>/g, '').trim()) b = '<p class="mu">' + ({ vorm: 'Nog te weinig ingevulde trainingen om je vorm te berekenen. Vul je trainingen in (met RPE), dan verschijnt hier je grafiek.',
+    compliance: 'Nog geen geplande trainingen tot vandaag.', testen: 'Nog geen testtijden. Een test staat in de kalender van je groep.', wedstrijden: 'Nog geen wedstrijden dit seizoen.' }[r] || 'Nog niets te tonen.') + '</p>';
+  return h + b + mtVoet();
 }
 
 /* ---------- laden: v8 (11/11/2026) eerst de laatst geladen gegevens, dan de nieuwe op de achtergrond ----------

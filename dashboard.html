@@ -1517,9 +1517,9 @@ function route(blijf){
 }
 let ROUTE = (()=>{ try { return decodeURIComponent(location.hash.slice(1)) || "team"; } catch(e){ return "team"; } })();
 function ga(k){ ROUTE = k || "team"; try { history.pushState(null, "", "#" + encodeURIComponent(ROUTE)); } catch(e){} if (S.afgeleid){ tabs(); route(); } }
-window.addEventListener("popstate", () => { try { ROUTE = decodeURIComponent(location.hash.slice(1)) || "team"; } catch(e){ ROUTE = "team"; } if (S.afgeleid){ tabs(); route(); } });   /* KKYKC-app */
+window.addEventListener("popstate", () => { try { ROUTE = decodeURIComponent(location.hash.slice(1)) || "home"; } catch(e){ ROUTE = "home"; } if (S.afgeleid){ tabs(); route(); } });   /* KKYKC-app · E3: zonder route = home */
 document.addEventListener("click", e => { const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || a.dataset.ga) return; const k = decodeURIComponent(a.getAttribute("href").slice(1)); if (!k) return; e.preventDefault(); ga(k); });
-window.addEventListener("hashchange", ()=>{ const k = decodeURIComponent(location.hash.slice(1)) || "team"; if (k!==ROUTE) ga(k); });
+window.addEventListener("hashchange", ()=>{ const k = decodeURIComponent(location.hash.slice(1)) || "home"; if (k!==ROUTE) ga(k); });
 
 const tag = n => `<span class="pil ${n==="hoog"?"p-bad":n==="middel"?"p-warn":"p-grijs"}">${n}</span>`;
 const complPil = (x,f) => x==null ? `<span class="pil p-grijs" title="${esc(f)}">–</span>` : `<span class="pil ${x>=0.9?"p-ok":x>=0.6?"p-warn":"p-bad"}" title="${esc(f)}">${pct(x)}</span>`;
@@ -3213,6 +3213,113 @@ function appNotSporter(naam){
     d.appendChild(ul);
   }, function(e){ if (d.isConnected) l.textContent = "Notities laden mislukt (" + ((e && e.message) || "fout") + ")."; });
 }
+/* ---------- E3 (30/11/2026): HOME "Signalen" + subpagina's (dashboard = hoofdtrainer, Mijn groepen = trainer) ----------
+   Het dashboard heeft een eigen router (ROUTE, ga, route, tabs; #route in de adresbalk). E3 voegt de route "home" toe (standaard bij openen) en gebruikt
+   de navigatie van api.js (KKYKC.sub.extern: knop "← Dashboard"/"← Mijn groepen", eigen pagina in de balk = home, Esc). Tabbladen → tegels.
+   Signalen = de bestaande prioriteiten van het dashboard (S.afgeleid.prio: hoog/middel) per groep + logboekdekking en compliance van de vorige
+   week (S.afgeleid.gw). Hoofdtrainer extra: Te controleren, toegangsaanvragen, Schema-evaluatie. Enkel weergave: geen nieuwe gegevens of aanroepen. */
+var E3 = { vanHome: false };
+(function(){
+  var st = document.createElement("style");
+  st.textContent = "#tabs > a[data-ga]{display:none}" +
+    "body{--kaart:var(--panel);--ln:var(--line);--mu:var(--muted)}" +
+    ".e3grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin:8px 0}" +
+    ".e3kaart{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px}" +
+    ".e3kaart>h2{font-size:15px;margin:0 0 4px;border:0;padding:0}" +
+    ".e3sp{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-height:44px;padding:6px 2px;border-top:1px solid var(--line);color:inherit;text-decoration:none}" +
+    ".e3sp .muted{flex:1 1 100%;font-size:12.5px}" +
+    "button.kkykc-tegel{font:inherit;text-align:left;cursor:pointer;width:100%}" +
+    "@media print{.e3sp .muted{display:block}}";
+  document.head.appendChild(st);
+})();
+var e3TrMag = appTrMag;
+appTrMag = function(h){ return h === "home" || e3TrMag(h); };
+appTrStart = function(){ return "home"; };
+var e3Ga = ga;
+ga = function(k){ E3.vanHome = ROUTE === "home" && !!k && k !== "home"; return e3Ga(k); };
+function e3Titel(h){
+  if (h.indexOf("sporter-") === 0) return h.slice(8);
+  if (h.indexOf("groep-") === 0) return "Groepsanalyse " + h.slice(6);
+  if (h === "wed" || h.indexOf("wed-") === 0) return "Wedstrijden";
+  return { team: "Team-overzicht", opmerkingen: "Opmerkingen", controle: "Te controleren", evaluatie: "Schema-evaluatie", uitleg: "Berekening" }[h] || "Team-overzicht";
+}
+function e3Kort(t, n){ t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+function e3Home(){
+  var A = S.afgeleid, vw = A.hw - 1, gr = S.meta.groepen || [], prio = A.prio || [], hoofd = !APP_TR.aan, h = "";
+  if (!S.log) h += "<div class='melding'>Het logboek is nog niet ingelezen: signalen uit de logboeken volgen na het laden.</div>";
+  var perSp = {};
+  prio.forEach(function(it){ if (it[0] === "laag" || !A.sp[it[1]]) return; var o = perSp[it[1]] = perSp[it[1]] || { s: it[1], niv: it[0], l: [] }; if (it[0] === "hoog") o.niv = "hoog"; o.l.push(it[2]); });
+  var kaarten = gr.map(function(g){
+    var w = Object.keys(A.gw || {}).map(function(k){ return A.gw[k]; }).filter(function(r){ return r.g === g && r.week === vw; })[0] || {};
+    var n = Object.keys(A.sp).filter(function(s){ return A.sp[s].g === g; }).length;
+    var sig = Object.keys(perSp).map(function(s){ return perSp[s]; }).filter(function(o){ return A.sp[o.s].g === g; })
+      .sort(function(a, b){ return (a.niv === "hoog" ? 0 : 1) - (b.niv === "hoog" ? 0 : 1) || a.s.localeCompare(b.s); });
+    var pct = function(x){ return x == null || !isFinite(x) ? "–" : Math.round(x * 100) + " %"; };
+    return "<section class='e3kaart' data-blok='groep-" + esc(g) + "' aria-labelledby='e3g" + esc(g) + "'><h2 id='e3g" + esc(g) + "'>Groep " + esc(g) + " <span class='muted' style='font-weight:normal;font-size:13px'>· " + n + (n === 1 ? " sporter" : " sporters") + "</span></h2>" +
+      "<div class='muted'>W" + vw + ": " + pct(w.dekking) + " vulde iets in · compliance " + pct(w.compl) + "</div>" +
+      "<div style='margin:6px 0 2px'><b>" + sig.length + "</b> met een signaal</div>" +
+      (sig.length ? sig.map(function(o){ return "<a class='e3sp' href='#sporter-" + esc(o.s) + "'>" + tag(o.niv) + " <b>" + esc(o.s) + "</b><span class='muted'>" + esc(e3Kort(o.l[0], 110)) + (o.l.length > 1 ? " (+" + (o.l.length - 1) + ")" : "") + "</span></a>"; }).join("")
+        : "<p class='muted'>Niets bijzonders.</p>") + "</section>";
+  });
+  var alg = prio.filter(function(it){ return it[0] === "hoog" && !A.sp[it[1]]; });
+  if (alg.length) kaarten.push("<section class='e3kaart' data-blok='algemeen'><h2>Algemeen</h2>" + alg.map(function(it){ return "<div class='e3sp'>" + tag(it[0]) + " <b>" + esc(it[1]) + "</b><span class='muted'>" + esc(e3Kort(it[2], 140)) + "</span></div>"; }).join("") + "</section>");
+  if (hoofd){
+    var nTg = (typeof APP_TG_OPEN === "number" ? APP_TG_OPEN : 0) + (typeof APP_PILOT_OPEN === "number" ? APP_PILOT_OPEN : 0), nEv = 0; try { nEv = evAantal(); } catch (e) {}
+    kaarten.push("<section class='e3kaart' data-blok='tedoen'><h2>Te doen</h2>" +
+      "<a class='e3sp' href='#controle'><b>Te controleren</b> " + (A.controle.length ? "<span class='pil p-warn'>" + A.controle.length + "</span>" : "<span class='muted' style='flex:0 0 auto'>0</span>") + "</a>" +
+      "<a class='e3sp' href='#' data-e3toeg='1'><b>Toegangsaanvragen</b> " + (nTg ? "<span class='pil p-bad'>" + nTg + " open</span>" : "<span class='muted' style='flex:0 0 auto'>geen</span>") + "</a>" +
+      "<a class='e3sp' href='#evaluatie'><b>Schema-evaluatie</b> " + (nEv ? "<span class='pil p-warn'>" + nEv + " hoog/middel</span>" : "<span class='muted' style='flex:0 0 auto'>0</span>") + "</a></section>");
+  }
+  h += "<h2 style='margin-top:8px'>Signalen <span class='muted' style='font-weight:normal;font-size:13px'>· afgewerkte week W" + vw + " en de laatste 14 dagen tot " + ddmm(VANDAAG) + "</span></h2><div class='e3grid'>" + kaarten.join("") + "</div>";
+  var T = [];
+  if (hoofd) T.push(KKYKC.sub.tegelVrij("#team", "Team-overzicht", Object.keys(A.sp).length + (Object.keys(A.sp).length === 1 ? " sporter" : " sporters") + " · tabellen en trends"));
+  gr.forEach(function(g){ T.push(KKYKC.sub.tegelVrij("#groep-" + g, "Groepsanalyse " + g, "")); });
+  if (hoofd){
+    var nOpm = A.invoer.filter(function(e){ return e.nota && e.dn >= VANDAAG - 14; }).length + (A.notities || []).filter(function(x){ return x.dn >= VANDAAG - 14; }).length;
+    T.push(KKYKC.sub.tegelVrij("#opmerkingen", "Opmerkingen", nOpm + " (14 d)"));
+    T.push(KKYKC.sub.tegelVrij("#controle", "Te controleren", String(A.controle.length)));
+    T.push(KKYKC.sub.tegelVrij("#evaluatie", "Schema-evaluatie", (nEv || 0) + " hoog/middel"));
+    T.push(KKYKC.sub.tegelVrij("#wed", "Wedstrijden", ""));
+    T.push(KKYKC.sub.tegelVrij("#uitleg", "Berekening", "hoe de cijfers berekend worden"));
+    T.push("<button type='button' class='kkykc-tegel' data-sub='toegang' data-e3toeg='1'><b>Toegangsbeheer</b><span>" + (nTg ? nTg + (nTg === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers") + "</span></button>");
+  }
+  h += "<nav class='kkykc-tegels' aria-label='Meer'>" + T.join("") + "</nav>";
+  if (!hoofd) h += "<p class='muted'>Kies hierboven een sporter (keuzelijst) voor de sporterpagina. Opmerkingen en notities van je groepen staan ook in het trainersportaal.</p>";
+  $("#app").innerHTML = h;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-e3toeg]"), function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); toegangDialoog(); }; });
+}
+function e3Kop(){
+  var a = document.getElementById("app"); if (!a || document.getElementById("kkykcSubTitel")) return;
+  a.insertAdjacentHTML("afterbegin", KKYKC.sub.kopVrij(e3Titel(ROUTE)));
+}
+var e3Route = route;
+route = function(b){
+  if (!S.afgeleid) return;
+  if (ROUTE === "home"){
+    document.title = APP_TR.aan ? "KKYKC – Mijn groepen" : "KKYKC – Dashboard";
+    e3Home(); var pb = document.getElementById("periode"); if (pb) pb.hidden = true;   /* periodekeuze geldt enkel voor tabellen en grafieken (subpagina's) */
+    if (!b) window.scrollTo({ top: 0 }); return;
+  }
+  e3Route(b);
+  if (APP_TR.aan && !APP_TR.groepen.length) return;
+  e3Kop();
+  if (!b){ var t = document.getElementById("kkykcSubTitel"); if (t){ try { t.focus({ preventScroll: true }); } catch (e) {} } }
+};
+/* openen zonder route = home (de bevroren pagina opent op Team) */
+if (!location.hash || location.hash === "#") ROUTE = "home";
+KKYKC.sub.extern({ home: "Dashboard", naarHome: function(){ if (E3.vanHome){ E3.vanHome = false; history.back(); } else ga("home"); },
+  opSub: function(){ return !!S.afgeleid && ROUTE !== "home"; }, open: function(){ return !!document.querySelector(".kd-ovl, .ovl, dialog[open]"); } });
+var e3TrStart = appTrainerStart;
+appTrainerStart = function(){ KKYKC.sub.extern({ home: "Mijn groepen", naarHome: function(){ if (E3.vanHome){ E3.vanHome = false; history.back(); } else ga("home"); },
+  opSub: function(){ return !!S.afgeleid && ROUTE !== "home"; }, open: function(){ return !!document.querySelector(".kd-ovl, .ovl, dialog[open]"); } }); return e3TrStart.apply(this, arguments); };
+window.addEventListener("popstate", function(){ E3.vanHome = false; });
+/* Toegangsbeheer: hoofdtrainers staan in een instelling van de app (scripteigenschap), niet meer in de code; ze zien altijd alle groepen */
+var e3ToegangTeken = toegangTeken;
+toegangTeken = function(o, t){
+  e3ToegangTeken(o, t);
+  Array.prototype.forEach.call(o.querySelectorAll("p.muted"), function(p){ if (p.innerHTML.indexOf("Vast in de code (niet hier te wijzigen): hoofdtrainers") >= 0) p.innerHTML = p.innerHTML.replace("Vast in de code (niet hier te wijzigen): hoofdtrainers", "Vaste hoofdtrainers (instelling van de app, niet hier te wijzigen):"); });
+  var u = o.querySelector("#tgStruct p.muted"); if (u && u.textContent.indexOf("Hoofdtrainers staan hier niet") < 0) u.textContent += " Hoofdtrainers staan hier niet: zij zien altijd alle groepen, een koppeling is niet nodig.";
+};
 /* D: hoofdtrainer = volledig dashboard (ongewijzigd) · trainer = Mijn groepen (uittreksel eigen groepen, gefilterd op de server) */
 appStart(function(){
   KKYKC.rollen().then(function(r){
