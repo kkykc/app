@@ -1,4 +1,4 @@
-/* api.js – KKYKC-app (B0, 18/11/2026; B4 19/11: service worker + melding nieuwe versie; B3c 19/11: navigatiebalk, rollen, voorladen in één aanroep, tijden in de console). Aanmelden met Google (enkel naam/e-mail, geen Drive) + aanroepen naar de API.
+/* api.js – KKYKC-app (C0, 30/11/2026: vaste navigatiebalk + niet afdrukken; B0, 18/11/2026; B4 19/11: service worker + melding nieuwe versie; B3c 19/11: navigatiebalk, rollen, voorladen in één aanroep, tijden in de console). Aanmelden met Google (enkel naam/e-mail, geen Drive) + aanroepen naar de API.
    Aanmeldbewijs en rol(len) in sessionStorage (weg bij sluiten van het tabblad of bij afmelden).
    B9 (24/11/2026): keuze "Aangemeld blijven" onder de Google-knop → de API geeft een eigen sessiebewijs (30 dagen, schuift op bij gebruik, max. 180 dagen)
    dat ook in localStorage staat ('kkykc_sessie'), zodat de app na het sluiten aangemeld blijft. Afmelden wist het; 'Afmelden op al mijn toestellen' maakt
@@ -264,7 +264,7 @@
       var n = document.getElementById('kkykcBalk');
       if (!n) {
         n = document.createElement('nav'); n.id = 'kkykcBalk'; n.setAttribute('aria-label', 'KKYKC-app');
-        n.style.cssText = 'display:flex;gap:6px;align-items:center;padding:6px 10px;background:#1f2328;font:13px Arial,Helvetica,sans-serif;position:relative;z-index:50;min-height:30px';
+        n.style.cssText = 'display:flex;gap:6px;align-items:center;padding:6px 10px;padding-top:max(6px, env(safe-area-inset-top));background:#1f2328;font:13px Arial,Helvetica,sans-serif;position:sticky;top:0;z-index:8;min-height:30px';   /* C0 (punt 2): vaste balk bovenaan (sticky); z-index 8 = onder de dialogen van de pagina's (9 en hoger) */
         var L = document.createElement('span'); L.id = 'kkykcBalkL'; L.style.cssText = 'display:flex;gap:6px;align-items:center;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin';   /* B3h: enkel de links scrollen, de themaknop staat vast rechts */
         var k = document.createElement('button'); k.type = 'button'; k.id = 'kkykcThema';
         k.style.cssText = 'margin-left:auto;flex:none;width:32px;height:30px;border-radius:15px;border:1px solid #444c56;background:#30363d;color:#fff;font-size:16px;line-height:1;cursor:pointer';
@@ -272,6 +272,11 @@
         n.appendChild(L); n.appendChild(k);
         document.body.insertBefore(n, document.body.firstChild);
         themaKnopBalk();
+        /* C0: hoogte van de balk als CSS-variabele (--kkykc-balk-h) voor wat op de pagina zelf vast staat; nooit afdrukken (punt 3) */
+        if (!document.getElementById('kkykcBalkStijl')) { var bs = document.createElement('style'); bs.id = 'kkykcBalkStijl';
+          bs.textContent = '@media print{#kkykcBalk,#kkykcNieuw,#kkykcVers{display:none!important}}'; document.head.appendChild(bs); }
+        var hz = function () { try { document.documentElement.style.setProperty('--kkykc-balk-h', n.offsetHeight + 'px'); } catch (e) {} };
+        hz(); if (window.ResizeObserver) { try { new ResizeObserver(hz).observe(n); } catch (e) {} } else window.addEventListener('resize', hz);
       }
       if ((opties && opties.zonderLinks) || !geldig(token) || n.getAttribute('data-links')) return;
       n.setAttribute('data-links', 'bezig');

@@ -1420,7 +1420,11 @@ function appStart(f){
 /* B3d: sneller wisselen van week – na het laden van een week worden de vorige en volgende week alvast opgehaald (één gebundelde aanroep,
    max. 1 min geldig, gewist na elke wijziging). Afmelden en wisselen van pagina via de navigatiebalk. */
 /* B3i: planning (geen sportersgegevens) max. 7 dagen op dit toestel; meteen tonen, daarna gecontroleerd; opslaan pas na de controle */
-KKYKC.toestel({ fns: ['getPlannerData', 'getJaarData', 'getBibliotheek', 'getTrainerslog'], dagen: 7 });   /* B3j: + bibliotheek van het trainersportaal (plannen) · B8: + trainerslog (zoals het dashboard) */
+KKYKC.toestel({ fns: ['getPlannerData', 'getJaarData', 'getBibliotheek', 'getTrainerslog'], dagen: 7 });
+/* C0 (punt 2): de navigatiebalk staat vast bovenaan → de vaste bibliotheekkolom schuift er net onder (anders zit ze achter de balk) */
+(function(){ var st = document.createElement("style");
+  st.textContent = ".bib{top:calc(var(--kkykc-balk-h, 0px) + 8px)!important;max-height:calc(100vh - var(--kkykc-balk-h, 0px) - 16px)!important}";
+  document.head.appendChild(st); })();   /* B3j: + bibliotheek van het trainersportaal (plannen) · B8: + trainerslog (zoals het dashboard) */
 var appLaadOud = laad;
 laad = async function (jaar, week, volledig) { const r = await appLaadOud.apply(this, arguments); appBuren(); return r; };
 function appBuren(){

@@ -1098,6 +1098,114 @@ function appStart(){
   KKYKC.opAanmelden(appLaad);
   if (KKYKC.aangemeld()) appLaad(); else appAanmeldKaart("");
 }
+/* ---------- C0 (30/11/2026): overzicht op gsm en pc + duidelijker kleuren (enkel weergave; geen andere aanroepen, niets extra bewaard) ----------
+   Kleuren: 'aangepast' wordt blauw (was oranje, te dicht bij geel 'nog te bevestigen'); legende groter; doel-chip in de kalender afgekapt i.p.v. uit de kaart.
+   Gsm (max. 600 px): compacte kop · groepen op 1 rij · week + Vandaag + Lijst/Kalender op 1 rij · weekbriefing dichtgeklapt (samenvatting) ·
+   bij openen naar vandaag of de eerste te bevestigen training · voorbije bevestigde trainingen op 1 regel (tik = open) · toekomstige trainingen
+   zonder grijze knoppen · te bevestigen: grote knoppen (44 px). Pc en afdruk: enkel de kleuren en de legende. */
+var C0 = { scroll: true, tot: 0, hand: false, briefOpen: false, open: {} };
+(function(){
+  var st = document.createElement("style");
+  st.textContent =
+    ":root{--aang:#1F5FA8;--aang-bg:#DCE8F7}" +
+    ":root[data-theme=dark]{--aang:#8DB8F0;--aang-bg:#1B2C42}" +
+    "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--aang:#8DB8F0;--aang-bg:#1B2C42}}" +
+    ".st-aangepast{border-color:var(--aang)!important;background:var(--aang-bg)!important}" +
+    ".afw:not(.ok):not(.nd){border-left-color:var(--aang);background:var(--aang-bg)}" +
+    ".pil.p-aang{background:var(--aang-bg);color:var(--aang)}" +
+    ".legende{gap:14px;font-size:12.5px;color:var(--fg)}" +
+    ".legende i{width:22px;height:14px;border-left-width:6px}" +
+    ".st-vrij{background:var(--grijs-bg)!important}" +
+    ".tw .doelchip{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:top}" +
+    ".kaart,.dag{scroll-margin-top:calc(var(--kkykc-balk-h, 44px) + 8px)}" +
+    ".c0sam{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13.5px;padding:2px 0}" +
+    ".c0sam::-webkit-details-marker{display:none}" +
+    ".c0sam::before{content:'\\25B8';color:var(--or)}details[open]>.c0sam::before{content:'\\25BE'}" +
+    ".c0brief{border:1px solid var(--line);border-left:5px solid var(--or);background:var(--panel);border-radius:0 8px 8px 0;padding:6px 10px;margin:4px 0 10px}" +
+    ".c0brief .briefing{border:0;padding:4px 0 0;margin:0;background:transparent}" +
+    ".c0t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}" +
+    "@media (max-width:600px){" +
+      ".band-in{padding:6px 12px;gap:10px}.logo{height:30px}.eyebrow{display:none}.titel h1{font-size:16px;margin:0}" +
+      ".hoofdtabs{padding:4px 8px 0}" +
+      ".wrap{padding:8px 10px 32px}" +
+      "#v-planning .bar{gap:6px;margin:4px 0 8px}" +
+      "#groepen{flex:1 1 100%}#groepen button{flex:1 1 0;padding:7px 6px;text-align:center}" +
+      ".weekkop{order:3;flex:1 1 0;min-width:0;gap:4px;justify-content:space-between}" +
+      "#weektitel{min-width:0;font-size:14px;line-height:1.2}#weektitel .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}" +
+      "#vandaagKnop{order:4}.weergave{order:5;display:flex;gap:4px}.weergave button{padding:6px 9px;min-height:34px}" +
+      ".kaart{padding:8px 10px}" +
+      ".kaart .meta{font-size:11.5px}.zone{margin-right:5px}" +
+      ".kaart .acties button[disabled]{display:none}" +
+      ".kaart .acties [data-act=ok]:not([disabled]),.kaart .acties [data-act=edit]:not([disabled]){flex:1 1 40%;min-height:44px;font-size:14.5px}" +
+      ".kaart.c0kort>:not(h3){display:none}.kaart.c0kort h3{margin:0;cursor:pointer}.kaart.c0kort h3::after{content:'\\25B8';margin-left:auto;color:var(--muted)}" +
+      ".kaart.c0kort .inh,.kaart.c0kort .doelchip .doelq{display:none}" +
+    "}";
+  document.head.appendChild(st);
+  /* Lijst/Kalender: tekst blijft voor schermlezers, op de gsm enkel het icoon */
+  document.querySelectorAll(".weergave button").forEach(function(b){
+    var tx = b.textContent.replace(/^\S+\s*/, ""), ic = b.textContent.split(/\s/)[0];
+    b.setAttribute("aria-label", tx); b.innerHTML = "<span aria-hidden='true'>" + ic + "</span><span class='c0w'> " + tx + "</span>";
+  });
+  var st2 = document.createElement("style"); st2.textContent = "@media (max-width:600px){.weergave .c0w{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}";
+  document.head.appendChild(st2);
+  /* Vandaag-knop → opnieuw naar vandaag scrollen (vóór de eigen klik van de pagina) */
+  document.addEventListener("click", function(e){ var b = e.target && e.target.closest ? e.target.closest("#vandaagKnop") : null; if (b){ C0.scroll = true; C0.hand = false; } else C0.tot = 0; }, true);   /* andere klik (week, groep, …) → niet meer terugspringen */
+  /* zelf gescrold of getikt → niet meer automatisch verplaatsen (de pagina tekent soms 2× na het laden: eerst van het toestel, dan vers) */
+  ["touchmove", "wheel"].forEach(function(ev){ window.addEventListener(ev, function(){ C0.hand = true; }, { passive: true, capture: true }); });
+  window.addEventListener("keydown", function(e){ if (/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End| )$/.test(e.key)) C0.hand = true; }, true);
+})();
+function c0Gsm(){ return !!(window.matchMedia && window.matchMedia("(max-width:600px)").matches); }
+/* 'aangepast' krijgt een eigen (blauwe) label i.p.v. hetzelfde geel als 'nog te bevestigen' */
+var c0KaartOud = kaart;
+kaart = function(p){
+  var h = c0KaartOud.apply(this, arguments), it = S.items[p.cel];
+  if (it && it.status !== "ok" && it.status !== "niet_doorgegaan") h = h.replace("pil p-warn", "pil p-aang");
+  return h;
+};
+var c0RenderOud = render;
+render = function(){
+  var r = c0RenderOud.apply(this, arguments);
+  try { c0NaRender(); } catch (e) { console.warn("C0 weergave", e); }
+  return r;
+};
+function c0NaRender(){
+  if (!S.meta) return;
+  var gsm = c0Gsm(), bf = document.getElementById("briefing");
+  /* 1. weekbriefing op de gsm: dichtgeklapt met een samenvatting (dezelfde knoppen en koppelingen blijven werken) */
+  if (gsm && bf && bf.firstElementChild && !bf.querySelector(".c0brief")){
+    var lijst = sessies(S.groep, S.wnr), tx = bf.textContent || "", m = tx.match(/(\d+)\s+opmerking/), sam = [];
+    sam.push("Week " + S.wnr + " · groep " + S.groep + ": " + lijst.length + " training" + (lijst.length === 1 ? "" : "en"));
+    if (m) sam.push("💬 " + m[1]);
+    if (bf.querySelector(".p-bad, .ob-bad")) sam.push("⚠ pijn/blessure");
+    var d = document.createElement("details"); d.className = "c0brief"; d.open = !!C0.briefOpen;
+    var s = document.createElement("summary"); s.className = "c0sam"; s.textContent = sam.join(" · ");
+    d.appendChild(s); while (bf.firstChild) d.appendChild(bf.firstChild); bf.appendChild(d);
+    d.addEventListener("toggle", function(){ C0.briefOpen = d.open; });
+  }
+  if (S.weergave === "kalender") return;
+  var app = document.getElementById("app"); if (!app) return;
+  /* 2. voorbije, bevestigde trainingen op de gsm: 1 regel; tik = open (onthouden tot de pagina sluit) */
+  if (gsm){
+    var vd = VANDAAG();
+    app.querySelectorAll(".kaart[data-cel]").forEach(function(k){
+      var cel = k.getAttribute("data-cel"), p = S.plan.find(function(x){ return x.cel === cel; });
+      if (!p || !S.items[cel] || !(p.dn < vd) || C0.open[cel]) return;
+      k.classList.add("c0kort"); var h3 = k.querySelector("h3"); if (!h3) return;
+      h3.setAttribute("role", "button"); h3.setAttribute("tabindex", "0"); h3.setAttribute("aria-expanded", "false");
+      var open = function(e){ if (e && e.target && e.target.closest && e.target.closest(".doelq")) return; C0.open[cel] = true; k.classList.remove("c0kort"); h3.removeAttribute("role"); h3.removeAttribute("tabindex"); h3.removeAttribute("aria-expanded"); h3.onclick = null; h3.onkeydown = null; };
+      h3.onclick = open; h3.onkeydown = function(e){ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); open(e); } };
+    });
+  }
+  /* 3. bij openen (en na 'Vandaag'): naar de eerste te bevestigen training, anders naar vandaag – enkel op de gsm */
+  var nu = Date.now();
+  if (gsm && !C0.hand && (C0.scroll || nu < C0.tot)){
+    var doel = app.querySelector(".kaart.st-tebev-k") || app.querySelector(".dag.vandaag");
+    if (doel && doel.classList.contains("kaart")){ var v = doel.previousElementSibling; while (v && !v.classList.contains("dag")) v = v.previousElementSibling; if (v) doel = v; }   /* met de dagtitel erbij */
+    if (doel){ if (C0.scroll){ C0.scroll = false; C0.tot = nu + 5000; }
+      setTimeout(function(){ if (C0.hand || !doel.isConnected) return; try { doel.scrollIntoView({ block: "start" }); } catch (e) { doel.scrollIntoView(); } }, 0); }
+    else if (C0.scroll && app.querySelector(".kaart, .dag")) C0.scroll = false;
+  }
+}
 appStart();
 /* B6a (21/11/2026): mag dit item bewerkt worden? Hoofdtrainer alles; trainer enkel items die hij zelf in de app toevoegde (bib.eigen van de server).
    Enkel voor de knoppen: de server (ApiBib.gs) controleert hetzelfde. s = "p" (plan) of "o" (oefening). */
