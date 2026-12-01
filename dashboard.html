@@ -3282,11 +3282,13 @@ function e3Home(){
     T.push(KKYKC.sub.tegelVrij("#wed", "Wedstrijden", ""));
     T.push(KKYKC.sub.tegelVrij("#uitleg", "Berekening", "hoe de cijfers berekend worden"));
     T.push("<button type='button' class='kkykc-tegel' data-sub='toegang' data-e3toeg='1'><b>Toegangsbeheer</b><span>" + (nTg ? nTg + (nTg === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers") + "</span></button>");
+    T.push("<button type='button' class='kkykc-tegel' data-fleden='1'><b>Groepen en leden</b><span>groepsindeling, inactieve leden, namen test/wedstrijd</span></button>");   /* F */
   }
   h += "<nav class='kkykc-tegels' aria-label='Meer'>" + T.join("") + "</nav>";
   if (!hoofd) h += "<p class='muted'>Kies hierboven een sporter (keuzelijst) voor de sporterpagina. Opmerkingen en notities van je groepen staan ook in het trainersportaal.</p>";
   $("#app").innerHTML = h;
   Array.prototype.forEach.call(document.querySelectorAll("[data-e3toeg]"), function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); toegangDialoog(); }; });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-fleden]"), function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); ledenDialoog(); }; });   /* F */
 }
 function e3Kop(){
   var a = document.getElementById("app"); if (!a || document.getElementById("kkykcSubTitel")) return;
@@ -3328,6 +3330,137 @@ appStart(function(){
     else if (!window.kkykcNaarAanvraag){ window.kkykcNaarAanvraag = true; location.replace("index.html?blijf=1"); }   /* geen rol of geen tester → startpagina (aanvraag/status), zoals B3h */
   }, function(e){ if (!appFoutAanmelden(e && e.code, e && e.message)) appGeenToegang((e && e.message) || "Je rol ophalen mislukt."); });
 });
+
+/* ---------- F (30/11/2026): Groepen en leden (enkel hoofdtrainer; server: getLeden/bewaarLeden, ApiLeden.gs) ----------
+   De indeling staat in de opslag van de app (niet in de Sheet). Zolang niets bewaard is, toont de lijst tab Leden (+ leden die enkel in de code stonden).
+   Lid met logboekblad: niet verwijderen, enkel inactief (de server controleert dat ook). Naam = bladnaam → niet wijzigbaar na toevoegen.
+   Knop "Kopiëren voor tab Leden": zelfde 5 kolommen, om de Sheet/oude webapp zelf gelijk te zetten. */
+(function(){
+  var st = document.createElement("style");
+  st.textContent = ".ld-t{border-collapse:collapse;width:100%;font-size:14px}.ld-t th,.ld-t td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:middle}" +
+    ".ld-t th{font-size:12.5px;color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}" +
+    ".ld-t input[type=text],.ld-t select{font:inherit;min-height:44px;padding:4px 6px;box-sizing:border-box;width:100%;min-width:90px;background:var(--bg,#fff);color:inherit;border:1px solid var(--line);border-radius:6px}" +
+    ".ld-t select{min-width:64px}.ld-t td.ld-n{font-weight:600;white-space:nowrap}.ld-t tr.ld-uit td{opacity:.55}.ld-t tr.ld-gew td.ld-n::after{content:' •';color:var(--accent,#e8730c)}" +
+    ".ld-t input[type=checkbox]{width:24px;height:24px}.ld-t label.ld-ch{display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center;cursor:pointer}" +
+    ".ld-knop{min-height:44px;min-width:44px;padding:6px 12px;font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:inherit}" +
+    ".ld-knop.hoofd{background:var(--accent,#e8730c);color:#fff;border-color:transparent}.ld-knop:disabled{opacity:.5;cursor:default}" +
+    ".ld-rij{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.ld-rij input[type=text]{font:inherit;min-height:44px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg,#fff);color:inherit}" +
+    ".sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.ld-tel{font-size:13px;color:var(--muted)}#ledenDlg .kd{max-width:min(1100px,96vw)}#ledenDlg .kd-x{min-width:44px;min-height:44px}.ld-wrap{overflow:auto;max-height:60vh}";
+  document.head.appendChild(st);
+})();
+var LD = null;   /* { t, bron, lijst, zonderLid, gewijzigd } */
+function ldTel(){
+  var c = { A: 0, B: 0, C: 0, "": 0 }, uit = 0;
+  LD.lijst.forEach(function(l){ if (l.actief === false) uit++; else c[l.g || ""]++; });
+  return "A " + c.A + " · B " + c.B + " · C " + c.C + (c[""] ? " · zonder groep " + c[""] : "") + (uit ? " · inactief " + uit : "");
+}
+function ldWijzig(o){ LD.gewijzigd = true; var b = o.querySelector("#ldBewaar"); if (b) b.disabled = false; var t = o.querySelector("#ldTel"); if (t) t.textContent = ldTel(); var m = o.querySelector("#ldMelding"); if (m) m.textContent = ""; }
+function ldTeken(o){
+  var inh = o.querySelector("#ledenInh"); inh.innerHTML = "";
+  var info = document.createElement("p"); info.className = "muted"; info.style.margin = "0 0 6px";
+  info.textContent = LD.bron === "tab"
+    ? "Nog niet bewaard in de app: dit is de inhoud van tab Leden in Trainingsdata " + LD.jaar + " (aangevuld met leden die enkel in de code stonden). Bij Bewaren wordt dit de lijst van de app; tab Leden zelf wordt niet gewijzigd."
+    : "Deze lijst bepaalt de groepen in het dashboard, Mijn groepen, Mijn trainingen en de opmerkingen. Tab Leden in de Sheet wordt niet gewijzigd: zet die zo nodig gelijk met de knop hieronder. Live groepsindeling van de club: Twizzit.";
+  inh.appendChild(info);
+  var tel = document.createElement("div"); tel.id = "ldTel"; tel.className = "ld-tel"; tel.textContent = ldTel(); inh.appendChild(tel);
+  var wr = document.createElement("div"); wr.className = "ld-wrap";
+  var tb = document.createElement("table"); tb.className = "ld-t";
+  tb.innerHTML = "<thead><tr><th>Naam (= blad)</th><th>Groep</th><th>Actief</th><th>Volledige naam</th><th>Naam in testbestand</th><th>Naam in wedstrijden</th><th>Logboek</th><th><span class='sr-only'>Verwijderen</span></th></tr></thead>";
+  var bd = document.createElement("tbody");
+  LD.lijst.forEach(function(l, i){
+    var tr = document.createElement("tr"); if (l.actief === false) tr.className = "ld-uit"; if (l.nieuw) tr.classList.add("ld-gew");
+    var tn = document.createElement("td"); tn.className = "ld-n"; tn.textContent = l.n; tr.appendChild(tn);
+    var tg = document.createElement("td"), s = document.createElement("select"); s.setAttribute("aria-label", "Groep van " + l.n);
+    [["A", "A"], ["B", "B"], ["C", "C"], ["", "–"]].forEach(function(x){ var op = document.createElement("option"); op.value = x[0]; op.textContent = x[1]; s.appendChild(op); });
+    s.value = l.g || ""; s.onchange = function(){ l.g = s.value; ldWijzig(o); }; tg.appendChild(s); tr.appendChild(tg);
+    var ta = document.createElement("td"), lab = document.createElement("label"), ch = document.createElement("input"); lab.className = "ld-ch";
+    ch.type = "checkbox"; ch.checked = l.actief !== false; ch.setAttribute("aria-label", l.n + " actief");
+    ch.onchange = function(){ l.actief = ch.checked; tr.classList.toggle("ld-uit", !ch.checked); ldWijzig(o); }; lab.appendChild(ch); ta.appendChild(lab); tr.appendChild(ta);
+    [["vol", 80, "Volledige naam"], ["test", 40, "Naam in testbestand"], ["wed", 80, "Naam in wedstrijden"]].forEach(function(v){
+      var td = document.createElement("td"), inp = document.createElement("input"); inp.type = "text"; inp.maxLength = v[1]; inp.value = l[v[0]] || "";
+      inp.setAttribute("aria-label", v[2] + " van " + l.n); if (v[0] === "wed") inp.placeholder = "= volledige naam"; if (v[0] === "test") inp.placeholder = "= naam";
+      inp.oninput = function(){ l[v[0]] = inp.value; ldWijzig(o); }; td.appendChild(inp); tr.appendChild(td); });
+    var tbl = document.createElement("td"); tbl.textContent = l.blad ? "blad" : "geen blad"; if (!l.blad) tbl.className = "muted"; tr.appendChild(tbl);
+    var tx = document.createElement("td");
+    if (!l.blad){ var x = document.createElement("button"); x.type = "button"; x.className = "ld-knop"; x.textContent = "×"; x.title = "Verwijderen"; x.setAttribute("aria-label", l.n + " verwijderen");
+      x.onclick = function(){ LD.lijst.splice(i, 1); ldWijzig(o); ldTeken(o); }; tx.appendChild(x); }
+    else tx.title = "Heeft een logboekblad: zet op inactief i.p.v. verwijderen";
+    tr.appendChild(tx); bd.appendChild(tr);
+  });
+  tb.appendChild(bd); wr.appendChild(tb); inh.appendChild(wr);
+  var zl = LD.zonderLid.filter(function(n){ return !LD.lijst.some(function(l){ return l.n === n; }); });
+  if (zl.length){
+    var zp = document.createElement("div"); zp.className = "ld-rij";
+    var zt = document.createElement("span"); zt.innerHTML = "<b>Logboekbladen zonder lid</b> (worden nu niet ingelezen):"; zp.appendChild(zt);
+    zl.forEach(function(n){ var b = document.createElement("button"); b.type = "button"; b.className = "ld-knop"; b.textContent = "+ " + n;
+      b.onclick = function(){ LD.lijst.push({ n: n, g: "", actief: true, vol: "", test: "", wed: "", blad: true, nieuw: true }); ldWijzig(o); ldTeken(o); }; zp.appendChild(b); });
+    inh.appendChild(zp);
+  }
+  var nr = document.createElement("div"); nr.className = "ld-rij";
+  var ni = document.createElement("input"); ni.type = "text"; ni.id = "ldNieuw"; ni.maxLength = 40; ni.placeholder = "Naam nieuw lid (= bladnaam)"; ni.setAttribute("aria-label", "Naam nieuw lid");
+  var nb = document.createElement("button"); nb.type = "button"; nb.className = "ld-knop"; nb.textContent = "Lid toevoegen";
+  nb.onclick = function(){ var n = ni.value.trim(), m = o.querySelector("#ldMelding");
+    if (!/^[^\t\r\n'!\/\\?*\[\]:]{1,40}$/.test(n)){ m.textContent = "Ongeldige naam (1–40 tekens, zonder ' ! / \\ ? * [ ] :)."; return; }
+    if (LD.lijst.some(function(l){ return l.n.toLowerCase() === n.toLowerCase(); })){ m.textContent = n + " staat al in de lijst."; return; }
+    LD.lijst.push({ n: n, g: "", actief: true, vol: "", test: "", wed: "", blad: LD.zonderLid.indexOf(n) >= 0, nieuw: true }); ldWijzig(o); ldTeken(o); };
+  ni.onkeydown = function(ev){ if (ev.key === "Enter"){ ev.preventDefault(); nb.click(); } };
+  nr.appendChild(ni); nr.appendChild(nb);
+  var nu = document.createElement("small"); nu.className = "muted"; nu.textContent = "Lid zonder logboekblad (bv. enkel wedstrijden): komt wel in de prestatieanalyse van zijn groep."; nr.appendChild(nu);
+  inh.appendChild(nr);
+  var kn = document.createElement("div"); kn.className = "ld-rij";
+  kn.innerHTML = "<button type='button' id='ldBewaar' class='ld-knop hoofd'" + (LD.gewijzigd ? "" : " disabled") + ">Bewaren</button>" +
+    "<button type='button' id='ldKopie' class='ld-knop'>Kopiëren voor tab Leden</button><span id='ldMelding' role='status' class='muted'></span>";
+  inh.appendChild(kn);
+  o.querySelector("#ldBewaar").onclick = function(){ ldBewaar(o); };
+  o.querySelector("#ldKopie").onclick = function(){ ldKopie(o); };
+}
+function ldBewaar(o){
+  var b = o.querySelector("#ldBewaar"), m = o.querySelector("#ldMelding"); b.disabled = true; m.textContent = "Bewaren…";
+  var lijst = LD.lijst.map(function(l){ return { n: l.n, g: l.g || "", actief: l.actief !== false, vol: l.vol || "", test: l.test || "", wed: l.wed || "" }; });
+  gs("bewaarLeden", lijst, LD.t).then(function(r){
+    LD = Object.assign(r, { gewijzigd: false }); ldTeken(o);
+    var mm = o.querySelector("#ldMelding"); mm.textContent = "Bewaard. ";
+    var h = document.createElement("button"); h.type = "button"; h.className = "ld-knop"; h.textContent = "Dashboard herladen"; h.onclick = function(){ location.reload(); }; mm.appendChild(h);
+    melding("Groepen en leden bewaard (" + esc(ldTel()) + "). Herlaad het dashboard om de nieuwe indeling te zien.");
+  }, function(e){ b.disabled = false; var t = (e && e.message) || "fout";
+    m.textContent = "Bewaren mislukt: " + t; if (/Conflict/.test(t)){ var h = document.createElement("button"); h.type = "button"; h.className = "ld-knop"; h.textContent = "Lijst herladen"; h.onclick = function(){ ldLaad(o); }; m.appendChild(h); } });
+}
+function ldTsv(){
+  return [["Naam", "Groep", "Volledige naam", "Naam in testbestand", "Naam in wedstrijden"]].concat(LD.lijst.map(function(l){
+    return [l.n, l.actief === false ? "" : (l.g || ""), l.vol || "", l.test || "", l.wed || ""]; })).map(function(r){ return r.join("\t"); }).join("\n");
+}
+function ldKopie(o){
+  var t = ldTsv(), m = o.querySelector("#ldMelding");
+  var ok = function(){ m.textContent = "Gekopieerd (" + LD.lijst.length + " leden + kop). Plak in tab Leden vanaf cel A1. Inactieve leden staan er zonder groep."; };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function(){ ldKopieVak(o, t); });
+  else ldKopieVak(o, t);
+}
+function ldKopieVak(o, t){
+  var v = o.querySelector("#ldVak"); if (!v){ v = document.createElement("textarea"); v.id = "ldVak"; v.rows = 6; v.style.cssText = "width:100%;font:12px monospace"; v.setAttribute("aria-label", "Tekst voor tab Leden"); o.querySelector("#ledenInh").appendChild(v); }
+  v.value = t; v.focus(); v.select(); o.querySelector("#ldMelding").textContent = "Kopiëren lukte niet automatisch: de tekst staat hieronder geselecteerd (Ctrl+C).";
+}
+function ldLaad(o){
+  o.querySelector("#ledenInh").textContent = "Laden…";
+  return gs("getLeden").then(function(r){ LD = Object.assign(r, { gewijzigd: false }); ldTeken(o); },
+    function(e){ o.querySelector("#ledenInh").textContent = "Laden mislukt (" + ((e && e.message) || "fout") + ")."; });
+}
+function ledenDialoog(){
+  var oud = document.getElementById("ledenDlg"); if (oud) oud.remove();
+  var o = document.createElement("div"); o.id = "ledenDlg"; o.className = "kd-ovl";
+  o.innerHTML = "<div class='kd' role='dialog' aria-modal='true' aria-labelledby='ledenT'><div class='kd-kop'><div><h3 id='ledenT'>Groepen en leden</h3>" +
+    "<div class='muted'>Enkel hoofdtrainers. Een wijziging geldt meteen voor iedereen (na herladen). Naam = naam van het logboekblad; die kan je niet hernoemen. Een lid met logboekblad zet je op inactief i.p.v. verwijderen.</div></div>" +
+    "<button type='button' class='kd-x' aria-label='Sluiten'>×</button></div><div id='ledenInh' class='muted'>Laden…</div></div>";
+  document.body.appendChild(o);
+  var waarsch = false;
+  var sluit = function(){
+    if (LD && LD.gewijzigd && !waarsch){ waarsch = true; var m = o.querySelector("#ldMelding"); if (m) m.textContent = "Niet bewaarde wijzigingen. Nog eens sluiten = wijzigingen weggooien."; return; }
+    o.remove(); };
+  o.onclick = function(ev){ if (ev.target === o) sluit(); };
+  o.querySelector(".kd-x").onclick = sluit;
+  o.addEventListener("keydown", function(ev){ if (ev.key === "Escape"){ ev.stopPropagation(); sluit(); } });
+  o.querySelector(".kd-x").focus();
+  ldLaad(o);
+}
 </script>
 
 </body></html>
