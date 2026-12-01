@@ -3281,6 +3281,7 @@ function e3Home(){
     T.push(KKYKC.sub.tegelVrij("#evaluatie", "Schema-evaluatie", (nEv || 0) + " hoog/middel"));
     T.push(KKYKC.sub.tegelVrij("#wed", "Wedstrijden", ""));
     T.push(KKYKC.sub.tegelVrij("#uitleg", "Berekening", "hoe de cijfers berekend worden"));
+    T.push("<button type='button' class='kkykc-tegel' data-g1xlsx='1'><b>Excel met tabellen</b><span>alle tabellen downloaden (.xlsx)</span></button>");   /* G1: was een knop in de banner */
     T.push("<button type='button' class='kkykc-tegel' data-sub='toegang' data-e3toeg='1'><b>Toegangsbeheer</b><span>" + (nTg ? nTg + (nTg === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers") + "</span></button>");
     T.push("<button type='button' class='kkykc-tegel' data-fleden='1'><b>Groepen en leden</b><span>groepsindeling, inactieve leden, namen test/wedstrijd</span></button>");   /* F */
   }
@@ -3289,6 +3290,7 @@ function e3Home(){
   $("#app").innerHTML = h;
   Array.prototype.forEach.call(document.querySelectorAll("[data-e3toeg]"), function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); toegangDialoog(); }; });
   Array.prototype.forEach.call(document.querySelectorAll("[data-fleden]"), function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); ledenDialoog(); }; });   /* F */
+  Array.prototype.forEach.call(document.querySelectorAll("[data-g1xlsx]"), function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); downloadExcel(); }; });   /* G1 */
 }
 function e3Kop(){
   var a = document.getElementById("app"); if (!a || document.getElementById("kkykcSubTitel")) return;
@@ -3461,6 +3463,42 @@ function ledenDialoog(){
   o.querySelector(".kd-x").focus();
   ldLaad(o);
 }
+
+/* ---------- G1 (01/12/2026): compacte banner zoals portaal en Mijn trainingen ----------
+   Knoppen uit de banner: Toegangsbeheer (dubbel met tegel + "Te doen"), Excel met tabellen (→ tegel op de home), Logboek vernieuwen (niet nodig:
+   het logboek wordt bij het openen ingelezen). De knoppen blijven VERBORGEN in de pagina (niet verwijderd): vernieuwLogboek() en de teller gebruiken ze.
+   Titel = naam van de pagina (Dashboard / Mijn groepen); statusregel kort, details (tijdstip + schemabestand) in de tooltip. */
+(function(){
+  var st = document.createElement("style");
+  st.textContent = ".band .acties{display:none}" +
+    ".band-in{flex-wrap:nowrap;gap:14px}.band .logo{height:48px}.band .titel{flex:1 1 auto}.band .titel h1{font-size:20px}" +
+    ".band .status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+    "@media (max-width:600px){.band .logo{height:40px}.band .titel h1{font-size:18px}}";
+  document.head.appendChild(st);
+  ["btnLog", "btnXlsx", "btnToegang"].forEach(function(id){ var b = document.getElementById(id); if (b) b.hidden = true; });
+})();
+function g1Titel(){ var h = document.querySelector(".band .titel h1"); if (h) h.textContent = APP_TR.aan ? "Mijn groepen" : "Dashboard"; }
+g1Titel();
+var g1Status = statusRegel;
+statusRegel = function(){
+  g1Status();
+  var m = S.meta || {}, l = S.log, d = String(m.bijgewerkt || "").slice(0, 10).split("-"), st = document.getElementById("status"), e = document.getElementById("eyebrow");
+  var lg = l ? new Date(l.opgehaald).toLocaleString("nl-BE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nog niet ingelezen";
+  if (e) e.textContent = "K.K.Y.K.C. Kortrijk · " + S.jaar + " · week " + S.afgeleid.hw;
+  if (st){ st.title = st.textContent; st.textContent = "Schema " + (d.length === 3 ? d[2] + "/" + d[1] : "–") + " · Logboek " + lg; }
+  g1Titel();
+};
+var g1TrStart = appTrainerStart;
+appTrainerStart = function(){ var r = g1TrStart.apply(this, arguments); g1Titel(); return r; };
+/* teller open aanvragen: stond op de bannerknop; nu de tegel Toegangsbeheer en de regel in "Te doen" bijwerken als de telling later binnenkomt */
+var g1Teller = appTellerZet;
+appTellerZet = function(){
+  g1Teller();
+  var n = APP_TG_OPEN + APP_PILOT_OPEN, s = document.querySelector("button.kkykc-tegel[data-e3toeg] span");
+  if (s) s.textContent = n ? n + (n === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers";
+  var a = document.querySelector("a.e3sp[data-e3toeg]");
+  if (a){ var oud = a.querySelector("span"); if (oud) oud.remove(); a.insertAdjacentHTML("beforeend", n ? "<span class='pil p-bad'>" + n + " open</span>" : "<span class='muted' style='flex:0 0 auto'>geen</span>"); }
+};
 </script>
 
 </body></html>
