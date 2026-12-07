@@ -89,7 +89,7 @@
       </section>
     </div>
   </div>
-  <p class="zacht" style="margin-top:18px"><span id="testversie">Testversie – nog niet verspreiden. · </span> <a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">1aeac4f564</span></p>
+  <p class="zacht" style="margin-top:18px"><span id="testversie">Testversie – nog niet verspreiden. · </span> <a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">3f13752532</span></p>
 </main>
 <script>
 (function () {
@@ -130,6 +130,7 @@
     if (heeft(['hoofdtrainer'])) T.push(['dashboard.html', 'Dashboard', 'signalen, groepsanalyse, beheer']);
     else if (heeft(['trainer'])) T.push(['dashboard.html', 'Mijn groepen', 'signalen en sporters van je groepen']);
     if (heeft(['hoofdtrainer'])) T.push(['planner.html', 'Planner', 'weken plannen en publiceren']);
+    if (heeft(['hoofdtrainer'])) T.push(['instellingen.html', 'Basisinstellingen', 'toegang, leden, doelen, drempels, generator']);   /* H3 */
     KKYKC.sub.stijl(); $('paginas').innerHTML = T.map(function (x) { return KKYKC.sub.tegelVrij(x[0], x[1], x[2]); }).join(''); $('paginas').hidden = !T.length;
   }
   $('themaIndex').onclick = function () { var k = document.getElementById('kkykcThema'); if (k) k.click(); };

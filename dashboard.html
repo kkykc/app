@@ -773,32 +773,106 @@ function leesLogboek(){
 }
 
 /* ============================== 5. koppeling plan ↔ uitvoering ============================== */
+/* flex_kern.js – H2 (05/12/2026): koppeling van FLEXIBELE sessies (plan-planner §7 F4). Eén implementatie, ingevoegd door bouw_app.py in dashboard.html
+   (ook Mijn groepen) en mijn.html (Mijn trainingen); de node-test laadt hetzelfde bestand. Geen gegevens, enkel regels.
+   Plan-object (server, ApiFlex.gs): vv/vt = venster van/tot (jjjj-mm-dd), fx = 'alle' | 'volwassenen'.
+   Regels (beslissingen 05/12):
+   - flex = venster ingevuld; LAND voor iedereen (tenzij fx = volwassenen), WATER enkel voor volwassenen (Groepen en leden → Volwassen; leeg = niet volwassen).
+     Wie de flex-regel niet krijgt, wordt gekoppeld zoals een vaste sessie (zelfde dag).
+   - "zelfde soort": zelfde categorie; bij land bovendien hetzelfde LANDTYPE (kracht · core · duur). Onbekend landtype in het plan = elke landinvoer.
+   - eerst de vaste sessies (zoals vroeger), daarna elke resterende invoer binnen het venster aan één flex-sessie: vroegste sessie eerst, vroegste invoer
+     eerst, één invoer per sessie. "Gemist" pas na venster_tot; tot dan "gepland". */
+var KFLEX = (function () {
+  var GROEP = [['kracht', /kracht|fitness|gym|chup|krachtactivatie|gewicht/i], ['core', /core|stabili|plank|romp/i],
+    ['duur', /loop|lopen|fiets|zwem|wandel|duur|hometrainer|ergo|ski|rolschaats|spinning/i]];
+  function landGroep(t) { t = String(t || ''); for (var i = 0; i < GROEP.length; i++) if (GROEP[i][1].test(t)) return GROEP[i][0]; return ''; }
+  function isFlex(p, volw) {
+    if (!p || !p.vv || !p.vt || p.vt < p.vv) return false;
+    if (p.cat === 'land') return p.fx !== 'volwassenen' || !!volw;
+    if (p.cat === 'water') return !!volw;
+    return false;
+  }
+  /* invoer e: { cat: 'water'|'land'|…, soort } · plan p: { cat, lt } */
+  function past(p, e) {
+    if (!e || e.cat !== p.cat) return false;
+    if (p.cat !== 'land') return true;
+    var gp = landGroep(p.lt); if (!gp) return true;
+    return landGroep(e.soort) === gp;
+  }
+  /* flex: lijst plannen (al gefilterd met isFlex) · vrij: niet-gekoppelde invoer · dag(x) = dagnummer van invoer · dagIso(iso) = dagnummer van een datum.
+     Geeft [[p, e], …] (p zonder invoer staat er niet in). Wijzigt niets. */
+  function wijs(flex, vrij, dag, dagIso) {
+    var uit = [], gebruikt = [];
+    var pl = flex.slice().sort(function (a, b) { return dagIso(a.vv) - dagIso(b.vv) || dagIso(a.vt) - dagIso(b.vt) || String(a.d || '').localeCompare(String(b.d || '')) || String(a.dd || '').localeCompare(String(b.dd || '')); });
+    var inv = vrij.slice().sort(function (a, b) { return dag(a) - dag(b) || String(a.dd || '').localeCompare(String(b.dd || '')); });
+    pl.forEach(function (p) {
+      var v = dagIso(p.vv), t = dagIso(p.vt);
+      for (var i = 0; i < inv.length; i++) {
+        var e = inv[i], n = dag(e);
+        if (gebruikt.indexOf(e) >= 0 || n < v || n > t || !past(p, e)) continue;
+        gebruikt.push(e); uit.push([p, e]); return;
+      }
+    });
+    return uit;
+  }
+  var DAG = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+  function dagNaam(iso) { var p = String(iso).split('-'); return DAG[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()]; }
+  /* tekst voor sporters: "deze week, kies zelf de dag (ma–do)" */
+  function tekst(p) { return 'deze week, kies zelf de dag (' + dagNaam(p.vv) + '–' + dagNaam(p.vt) + ')'; }
+  return { isFlex: isFlex, past: past, wijs: wijs, landGroep: landGroep, tekst: tekst, dagNaam: dagNaam };
+})();
+if (typeof module !== 'undefined') module.exports = KFLEX;
 function koppel(invoer, controle){
-  const planG = {}; S.plan.forEach(p => { if (p.dn <= VANDAAG && !p.geschrapt) ((planG[p.groep] ||= {})[p.dn] ||= []).push(p); });
+  /* H2 (05/12/2026): flexibele sessies (KFLEX, flex_kern.js) – eerst de vaste sessies per dag (zoals vroeger), daarna de flex-sessies met de resterende
+     invoer binnen het venster; "gemist" pas na venster_tot. Water-flex enkel voor volwassenen (Groepen en leden). */
+  const volw = s => !!(S.log && S.log.leden && S.log.leden[s] && S.log.leden[s].volw);
+  const isoNaarDn = iso => { const q = String(iso).split("-"); return dn(+q[0], +q[1], +q[2]); };
+  const planG = {}, flexG = {};
+  S.plan.forEach(p => { if (p.geschrapt) return;
+    if (p.vv && p.vt){ if (isoNaarDn(p.vv) <= VANDAAG) (flexG[p.groep] ||= []).push(p); }
+    if (p.dn <= VANDAAG) ((planG[p.groep] ||= {})[p.dn] ||= []).push(p); });
   const invS = {}; invoer.forEach(e => ((invS[e.sporter] ||= {})[e.dn] ||= []).push(e));
   const kop = [], extra = [];
+  const rij = (s, g, p) => ({sporter:s, groep:g, week:weekVan(p.dn), dn:p.dn, dag:DAGEN[wd(p.dn)], dd:p.dd, cat:p.cat, type:p.type, inh:p.inh, duur:p.duur, km:p.km, load:p.load, tss:p.tss, rpeExp:p.rpeExp, status:"", e:null, afwDuur:null, afwKm:null, opm:"", cel:p.cel});
+  const zetUit = (r, p, e) => { e.match = r; r.status = "uitgevoerd"; r.e = e; r.opm = e.opm;
+    if (e.kmOk && e.min && p.duur && p.cat!=="overig") r.afwDuur = e.min/p.duur - 1;
+    if (p.cat==="water" && e.kmOk && e.km && p.km) r.afwKm = e.km/p.km - 1; };
   for (const [s,g] of Object.entries(S.meta.sporters)){
     const actief = new Set(Object.keys(invS[s]||{}).map(n=>weekVan(+n)));
+    const vw = volw(s), isF = p => KFLEX.isFlex(p, vw);
     const gebruikt = new Set(), open = [];
     for (const n of Object.keys(planG[g]||{}).map(Number).sort((a,b)=>a-b)) for (const p of planG[g][n]){
-      const w = weekVan(n);
-      const r = {sporter:s, groep:g, week:w, dn:n, dag:DAGEN[wd(n)], dd:p.dd, cat:p.cat, type:p.type, inh:p.inh, duur:p.duur, km:p.km, load:p.load, tss:p.tss, rpeExp:p.rpeExp, status:"", e:null, afwDuur:null, afwKm:null, opm:"", cel:p.cel};
+      if (isF(p)) continue;   /* H2: flex-sessies hieronder */
+      const w = weekVan(n), r = rij(s, g, p);
       if (!actief.has(w)){ if (n===VANDAAG) continue; r.status = "niet gelogd"; kop.push(r); continue; }
       let kand = (invS[s]?.[n]||[]).filter(e => !gebruikt.has(e) && (e.cat===p.cat || (p.cat==="overig" && e.cat!=="onbekend")));
       if (p.dd && kand.some(e=>e.dd)) kand.sort((a,b)=>(a.dd!==p.dd)-(b.dd!==p.dd));
-      if (kand.length){ const e = kand[0]; gebruikt.add(e); e.match = r; r.status = "uitgevoerd"; r.e = e; r.opm = e.opm;
-        if (e.kmOk && e.min && p.duur && p.cat!=="overig") r.afwDuur = e.min/p.duur - 1;
-        if (p.cat==="water" && e.kmOk && e.km && p.km) r.afwKm = e.km/p.km - 1; }
+      if (kand.length){ const e = kand[0]; gebruikt.add(e); zetUit(r, p, e); }
       else { if (n===VANDAAG) continue; r.status = "gemist"; open.push(r); }
       kop.push(r);
     }
+    /* H2: flex-sessies – resterende invoer van dezelfde soort binnen het venster (vroegste eerst, één invoer per sessie) */
+    const flex = (flexG[g]||[]).filter(isF);
+    if (flex.length){
+      const vrij = []; for (const n of Object.keys(invS[s]||{})) for (const e of invS[s][n]) if (!gebruikt.has(e) && e.cat!=="onbekend") vrij.push(e);
+      const paren = new Map(KFLEX.wijs(flex, vrij, e => e.dn, isoNaarDn).map(x => [x[0], x[1]]));
+      for (const p of flex){
+        const r = rij(s, g, p), e = paren.get(p), vt = isoNaarDn(p.vt), vv = isoNaarDn(p.vv);
+        r.flex = true; r.vv = p.vv; r.vt = p.vt;
+        const wekenV = []; for (let n=vv; n<=vt; n++) wekenV.push(weekVan(n));
+        if (e){ gebruikt.add(e); zetUit(r, p, e); r.dnUit = e.dn; if (e.dn!==p.dn) r.opm = (r.opm?r.opm+"; ":"")+"flex: uitgevoerd op " + (ddmm(e.dn)); kop.push(r); continue; }
+        if (vt >= VANDAAG) continue;                                   /* venster loopt nog: gepland, niet gemist */
+        if (!wekenV.some(w=>actief.has(w))){ r.status = "niet gelogd"; kop.push(r); continue; }
+        r.status = "gemist"; r.opm = "flex " + (ddmm(vv)) + "–" + (ddmm(vt)) + ": geen invoer van deze soort"; kop.push(r);
+      }
+    }
     for (const n of Object.keys(invS[s]||{})) for (const e of invS[s][n]){
       if (gebruikt.has(e)) continue;
-      if (e.cat==="onbekend"){ open.filter(r=>r.dn===e.dn && r.status==="gemist").forEach(r=>{ r.status="te controleren"; r.opm=`invoer met onbekende soort op die dag (${e.cel})`; }); e.extra = true; continue; }
+      if (e.cat==="onbekend"){ open.filter(r=>r.dn===e.dn && r.status==="gemist").forEach(r=>{ r.status="te controleren"; r.opm="invoer met onbekende soort op die dag (" + (e.cel) + ")"; }); e.extra = true; continue; }
       const buur = open.find(r => Math.abs(r.dn-e.dn)===1 && r.status==="gemist" && r.cat===e.cat);
-      if (buur){ buur.status="te controleren"; buur.opm=`invoer op ${ddmm(e.dn)} (${e.cel}) – verkeerde datum?`;
-        controle.push(Object.assign({voorstelDn:buur.dn}, rc(s,g,e.dn,e.cel,"mogelijk verkeerde datum",[e.soort||e.cat,e.afstandRuw,e.tijdRuw].filter(Boolean).join(" "),`gepland op ${ddmm(buur.dn)} niet ingevuld`,"geplande training niet in compliance"))); e.extra = true; continue; }
-      if (kop.some(k=>k.sporter===s && k.dn===e.dn && k.status==="uitgevoerd" && k.cat===e.cat))
+      if (buur){ buur.status="te controleren"; buur.opm="invoer op " + (ddmm(e.dn)) + " (" + (e.cel) + ") – verkeerde datum?";
+        controle.push(Object.assign({voorstelDn:buur.dn}, rc(s,g,e.dn,e.cel,"mogelijk verkeerde datum",[e.soort||e.cat,e.afstandRuw,e.tijdRuw].filter(Boolean).join(" "),"gepland op " + (ddmm(buur.dn)) + " niet ingevuld","geplande training niet in compliance"))); e.extra = true; continue; }
+      if (kop.some(k=>k.sporter===s && k.dn===e.dn && k.status==="uitgevoerd" && k.cat===e.cat && !k.flex))
         controle.push(rc(s,g,e.dn,e.cel,"dubbele invoer voor één geplande training?",[e.soort,e.afstandRuw,e.tijdRuw].filter(Boolean).join(" "),"","als extra training geteld"));
       e.extra = true; extra.push(e);
     }
@@ -2597,11 +2671,11 @@ function groepAnalyse(g){
   const actief = spG.filter(x => x.W.filter(w=>inV(w.week) && w.gelogd).length >= 2);
   const kpV = x => x.kp.filter(k=>inV(k.week) && (k.status==="uitgevoerd"||k.status==="gemist"));
   const mom = {};
-  S.plan.filter(p=>p.groep===g && inV(weekVan(p.dn))).forEach(p => { const m = mom[moment(p.dn,p.dd)] ||= {m:moment(p.dn,p.dd), n:0, types:{}, u:0, b:0, per:{}}; m.n++; sessieTypes(p).forEach(t=>m.types[t]=(m.types[t]||0)+1); });
+  S.plan.filter(p=>p.groep===g && inV(weekVan(p.dn)) && !(p.vv && p.vt)).forEach(p => { const m = mom[moment(p.dn,p.dd)] ||= {m:moment(p.dn,p.dd), n:0, types:{}, u:0, b:0, per:{}}; m.n++; sessieTypes(p).forEach(t=>m.types[t]=(m.types[t]||0)+1); });
   const alg = {};
   for (const x of actief){ const a = alg[x.s] = {u:0,b:0};
     for (const k of kpV(x)){ a.b++; if (k.status==="uitgevoerd") a.u++;
-      const m = mom[moment(k.dn,k.dd)]; if (!m) continue; const q = m.per[x.s] ||= {u:0,b:0}; q.b++; m.b++; if (k.status==="uitgevoerd"){ q.u++; m.u++; } } }
+      const m = k.flex ? null : mom[moment(k.dn,k.dd)]; if (!m) continue;   /* H2: flex niet per moment */ const q = m.per[x.s] ||= {u:0,b:0}; q.b++; m.b++; if (k.status==="uitgevoerd"){ q.u++; m.u++; } } }
   const momenten = Object.values(mom).sort((a,b)=>momentOrde(a.m)-momentOrde(b.m));
   momenten.forEach(m => { m.opk = m.b ? m.u/m.b : null; m.vast = Object.values(m.per).filter(q=>q.b>=2 && q.u/q.b>=0.5).length; });
   const kans = (x, m) => { const q = mom[m]?.per[x.s]; if (q && q.b>=2) return q.u/q.b; const a = alg[x.s]; return a?.b ? a.u/a.b*0.8 : 0; };
@@ -3282,8 +3356,7 @@ function e3Home(){
     T.push(KKYKC.sub.tegelVrij("#wed", "Wedstrijden", ""));
     T.push(KKYKC.sub.tegelVrij("#uitleg", "Berekening", "hoe de cijfers berekend worden"));
     T.push("<button type='button' class='kkykc-tegel' data-g1xlsx='1'><b>Excel met tabellen</b><span>alle tabellen downloaden (.xlsx)</span></button>");   /* G1: was een knop in de banner */
-    T.push("<button type='button' class='kkykc-tegel' data-sub='toegang' data-e3toeg='1'><b>Toegangsbeheer</b><span>" + (nTg ? nTg + (nTg === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers") + "</span></button>");
-    T.push("<button type='button' class='kkykc-tegel' data-fleden='1'><b>Groepen en leden</b><span>groepsindeling, inactieve leden, namen test/wedstrijd</span></button>");   /* F */
+    T.push("<a class='kkykc-tegel' href='instellingen.html' data-h3inst='1'><b>Basisinstellingen</b><span>" + (nTg ? nTg + (nTg === 1 ? " open aanvraag" : " open aanvragen") + " · " : "") + "toegang, leden, doelen, drempels</span></a>");   /* H3: Toegangsbeheer en Groepen en leden verhuisd */
   }
   h += "<nav class='kkykc-tegels' aria-label='Meer'>" + T.join("") + "</nav>";
   if (!hoofd) h += "<p class='muted'>Kies hierboven een sporter (keuzelijst) voor de sporterpagina. Opmerkingen en notities van je groepen staan ook in het trainersportaal.</p>";
@@ -3367,7 +3440,7 @@ function ldTeken(o){
   var tel = document.createElement("div"); tel.id = "ldTel"; tel.className = "ld-tel"; tel.textContent = ldTel(); inh.appendChild(tel);
   var wr = document.createElement("div"); wr.className = "ld-wrap";
   var tb = document.createElement("table"); tb.className = "ld-t";
-  tb.innerHTML = "<thead><tr><th>Naam (= blad)</th><th>Groep</th><th>Actief</th><th>Volledige naam</th><th>Naam in testbestand</th><th>Naam in wedstrijden</th><th>Logboek</th><th><span class='sr-only'>Verwijderen</span></th></tr></thead>";
+  tb.innerHTML = "<thead><tr><th>Naam (= blad)</th><th>Groep</th><th>Actief</th><th title='Water-flex enkel voor volwassenen (H2)'>Volwassen</th><th>Volledige naam</th><th>Naam in testbestand</th><th>Naam in wedstrijden</th><th>Logboek</th><th><span class='sr-only'>Verwijderen</span></th></tr></thead>";
   var bd = document.createElement("tbody");
   LD.lijst.forEach(function(l, i){
     var tr = document.createElement("tr"); if (l.actief === false) tr.className = "ld-uit"; if (l.nieuw) tr.classList.add("ld-gew");
@@ -3378,6 +3451,9 @@ function ldTeken(o){
     var ta = document.createElement("td"), lab = document.createElement("label"), ch = document.createElement("input"); lab.className = "ld-ch";
     ch.type = "checkbox"; ch.checked = l.actief !== false; ch.setAttribute("aria-label", l.n + " actief");
     ch.onchange = function(){ l.actief = ch.checked; tr.classList.toggle("ld-uit", !ch.checked); ldWijzig(o); }; lab.appendChild(ch); ta.appendChild(lab); tr.appendChild(ta);
+    (function(){ var tv = document.createElement("td"), lv = document.createElement("label"), cv = document.createElement("input"); lv.className = "ld-ch";   /* H2: volwassen */
+      cv.type = "checkbox"; cv.checked = l.volw === true; cv.setAttribute("aria-label", l.n + " volwassen");
+      cv.onchange = function(){ l.volw = cv.checked; ldWijzig(o); }; lv.appendChild(cv); tv.appendChild(lv); tr.appendChild(tv); })();
     [["vol", 80, "Volledige naam"], ["test", 40, "Naam in testbestand"], ["wed", 80, "Naam in wedstrijden"]].forEach(function(v){
       var td = document.createElement("td"), inp = document.createElement("input"); inp.type = "text"; inp.maxLength = v[1]; inp.value = l[v[0]] || "";
       inp.setAttribute("aria-label", v[2] + " van " + l.n); if (v[0] === "wed") inp.placeholder = "= volledige naam"; if (v[0] === "test") inp.placeholder = "= naam";
@@ -3418,7 +3494,7 @@ function ldTeken(o){
 }
 function ldBewaar(o){
   var b = o.querySelector("#ldBewaar"), m = o.querySelector("#ldMelding"); b.disabled = true; m.textContent = "Bewaren…";
-  var lijst = LD.lijst.map(function(l){ return { n: l.n, g: l.g || "", actief: l.actief !== false, vol: l.vol || "", test: l.test || "", wed: l.wed || "" }; });
+  var lijst = LD.lijst.map(function(l){ return { n: l.n, g: l.g || "", actief: l.actief !== false, volw: l.volw === true, vol: l.vol || "", test: l.test || "", wed: l.wed || "" }; });
   gs("bewaarLeden", lijst, LD.t).then(function(r){
     LD = Object.assign(r, { gewijzigd: false }); ldTeken(o);
     var mm = o.querySelector("#ldMelding"); mm.textContent = "Bewaard. ";
@@ -3494,11 +3570,21 @@ appTrainerStart = function(){ var r = g1TrStart.apply(this, arguments); g1Titel(
 var g1Teller = appTellerZet;
 appTellerZet = function(){
   g1Teller();
-  var n = APP_TG_OPEN + APP_PILOT_OPEN, s = document.querySelector("button.kkykc-tegel[data-e3toeg] span");
-  if (s) s.textContent = n ? n + (n === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers";
+  var n = APP_TG_OPEN + APP_PILOT_OPEN, s = document.querySelector("a.kkykc-tegel[data-h3inst] span");   /* H3: tegel Basisinstellingen */
+  if (s) s.textContent = (n ? n + (n === 1 ? " open aanvraag" : " open aanvragen") + " · " : "") + "toegang, leden, doelen, drempels";
   var a = document.querySelector("a.e3sp[data-e3toeg]");
   if (a){ var oud = a.querySelector("span"); if (oud) oud.remove(); a.insertAdjacentHTML("beforeend", n ? "<span class='pil p-bad'>" + n + " open</span>" : "<span class='muted' style='flex:0 0 auto'>geen</span>"); }
 };
+/* ---------- H3 (05/12/2026): Toegangsbeheer en Groepen en leden zitten in Basisinstellingen (instellingen.html). Die pagina opent ze hier met
+   dashboard.html?beheer=toegang|leden: de dialoog verschijnt meteen na het aanmelden (zonder op de rest van het dashboard te wachten). ---------- */
+function beheerOpen(w){ if (w === "toegang") toegangDialoog(); else if (w === "leden") ledenDialoog(); }
+(function(){
+  var w = ""; try { w = new URLSearchParams(location.search).get("beheer") || ""; } catch (e) {}
+  if (!/^(toegang|leden)$/.test(w)) return;
+  var gedaan = false, probeer = function(){ if (gedaan || !KKYKC.aangemeld()) return; gedaan = true;
+    KKYKC.rollen().then(function(r){ if (r.indexOf("hoofdtrainer") >= 0) beheerOpen(w); }, function(){}); };
+  KKYKC.opAanmelden(probeer); if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", probeer); else setTimeout(probeer, 0);
+})();
 </script>
 
 </body></html>

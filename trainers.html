@@ -350,7 +350,7 @@ function status(p){
   const it = S.items[p.cel];
   if (it) return it.status === "ok" ? "ok" : it.status === "niet_doorgegaan" ? "nd" : "aangepast";
   if (p.dn > VANDAAG()) return "gepland";
-  return BEV_UITZ_WD.includes(wd(p.dn)) ? "vrij" : "tebev";
+  return BEV_UITZ_WD.includes(wd(p.dn)) || (p.vv && p.vt) ? "vrij" : "tebev";   /* H2: flex-sessie = geen bevestiging (zoals donderdag) */
 }
 const ST_TXT = {ok:"Zoals gepland", aangepast:"Aangepast", nd:"Niet doorgegaan", tebev:"Nog te bevestigen", gepland:"Gepland", vrij:"Geen bevestiging nodig (donderdag)"};
 function teBevestigen(){   // geladen weken, t.e.m. vandaag, zonder donderdagen

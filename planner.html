@@ -611,7 +611,7 @@ function toonWeekkop(){
   h += `<div class="bar">`;
   if (w && w.eigenaar === "sheet"){
     const vol = d[6] < S.d.grens;
-    h += `<button class="btn" id="overnemen" ${vol ? "disabled" : ""}>Week overnemen in de planner</button><span class="klein">${vol ? "Volledig bevroren." : "Daarna bewerk je deze week enkel nog hier; het weekblad krijgt een markering in C3."}</span>`;
+    h += `<button class="btn" id="overnemen" ${vol ? "disabled" : ""}>Week overnemen in de planner</button><span class="klein">${vol ? "Volledig bevroren." : "Daarna bewerk je deze week enkel nog hier. Wijzig het weekblad nadien niet meer: een wijziging geeft hier een melding S7."}</span>`;
   }
   if (bewerkbaar()){
     h += `<button class="btn" id="publiceer" ${!conc && w.gepubliceerd ? "disabled" : ""}>Publiceren${conc ? " (" + conc + ")" : ""}</button>`;
@@ -1331,7 +1331,7 @@ document.addEventListener("click", async e => {
   if (t.dataset && t.dataset.bibsluit != null){ S.bibOpen = false; if (S.pick){ S.pick = null; const ov = document.querySelector(".ovl[hidden]"); if (ov) ov.hidden = false; } return toonBib(); }
   if (t.dataset && t.dataset.pickstop != null){ S.pick = null; const ov = document.querySelector(".ovl[hidden]"); if (ov) ov.hidden = false; return toonBib(); }
   if (t.dataset && t.dataset.g){ S.groepen[t.dataset.g] = !S.groepen[t.dataset.g]; try { localStorage.setItem("kkykc-pl-groepen", JSON.stringify(S.groepen)); } catch (x) {} vulKeuzes(); return toonHoofd(); }
-  if (t.dataset && t.dataset.s7){ return; }   /* KKYKC-app: S7 enkel in de oude planner */
+  if (t.dataset && t.dataset.s7){ try { await gs("plannerS7Gezien", S.jaar, Number(t.dataset.s7)); S.d.s7 = S.d.s7.filter(m => m.week !== Number(t.dataset.s7)); toonWeekkop(); } catch (x) { melding(esc(x.message), "fout"); } return; }
   if (t.dataset && t.dataset.nieuw){ const p = t.dataset.nieuw.split("|"); return openEditor(nieuweSessie(p[0], p[1], p[2])); }
   if (t.dataset && t.dataset.id){ const s = S.d.sessies.find(x => x.id === t.dataset.id); if (s) openEditor(s); return; }
   if (t.dataset && t.dataset.ow){ const g = t.dataset.ow, s = S.d.sessies.find(x => x.groep === g && x.categorie === "opwarming");
@@ -1342,7 +1342,8 @@ document.addEventListener("click", async e => {
     const d = datums().filter(x => !bevroren(x)); if (!d.length) return melding("Alle dagen van deze week zijn bevroren.");
     const g = S.groepen.A ? "A" : (S.groepen.B ? "B" : "C"); return openEditor(bibNaarSessie(b, g, d[0], "NM")); }
   if (t.dataset && t.dataset.bibbew){ const b = S.bib.find(x => x.id === t.dataset.bibbew); if (b) openBibItem(b); return; }
-  if (t.id === "overnemen"){ melding("Een week overnemen uit het weekblad (2026) kan enkel in de oude planner (webapp-link).", ""); return; }   /* KKYKC-app */
+  if (t.id === "overnemen"){ if (!confirmInline(t, "Klik nogmaals om over te nemen")) return; t.disabled = true; t.textContent = "Overnemen… (weekblad inlezen)";
+    try { const w = weekRij(); const r = await gs("plannerOvernemen", S.jaar, [{ week: S.week, op: w.gewijzigd_op }]);   /* KKYKC-app H1 */ naWijziging(r.sessies, r.week); toast("Week overgenomen: bewerk ze nu hier."); } catch (x) { melding(esc(x.message), "fout"); toonWeekkop(); } return; }
   if (t.id === "publiceer"){ t.disabled = true; try { const w = weekRij(); const r = await gs("plannerPubliceer", S.jaar, S.week, w.gewijzigd_op); naWijziging(r.sessies, r.week); toast("Gepubliceerd: dashboard, portaal en Mijn trainingen tonen deze week (na hun volgende inlezing)."); } catch (x) { melding(esc(x.message), "fout"); t.disabled = false; } return; }
   if (t.id === "weekgeg" || t.id === "weekmaak") return openWeekGeg();
   if (t.id === "kopweek") return openKopieWeek();
@@ -1416,7 +1417,7 @@ function appStart(f){
   if (KKYKC.aangemeld()){ APP_PAGINA.gestart = true; f(); } else appKaart("");
 }
 /* ---------- planner (B3, bron: app/bron_b3/planner_app.js) ----------
-   Schrijft rechtstreeks in Planning KKYKC (dezelfde Sheet als de oude planner). Week overnemen (2026-weekbladen) en S7-meldingen: enkel in de oude planner. */
+   Schrijft rechtstreeks in Planning KKYKC (dezelfde Sheet als de oude planner). H1 (05/12/2026): week overnemen (2026-weekbladen) en S7-meldingen nu ook in de app. */
 /* B3d: sneller wisselen van week – na het laden van een week worden de vorige en volgende week alvast opgehaald (één gebundelde aanroep,
    max. 1 min geldig, gewist na elke wijziging). Afmelden en wisselen van pagina via de navigatiebalk. */
 /* B3i: planning (geen sportersgegevens) max. 7 dagen op dit toestel; meteen tonen, daarna gecontroleerd; opslaan pas na de controle */
@@ -1616,5 +1617,93 @@ function e4Status(){
 }
 var e4WeekkopOud = toonWeekkop;
 toonWeekkop = function(){ var r = e4WeekkopOud.apply(this, arguments); try { e4Status(); } catch (e) { console.warn("E4", e); } return r; };
+/* ---------- H1 (05/12/2026): alle weken vanaf Wn overnemen (plan-planner §4) ----------
+   Naast "Week overnemen in de planner": één knop voor deze en alle volgende weken van het jaar die nog in het schema beheerd worden en niet volledig
+   bevroren zijn. Eén aanroep (plannerOvernemen met de lijst): alles of niets, daarna de week opnieuw laden. Geen markering in het weekblad (C3). */
+function h1Vanaf(){
+  if (!S.d || !S.d.weken) return [];
+  var g = S.d.grens || "", dn = function(s){ var p = String(s).split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]); };
+  return S.d.weken.filter(function(w){
+    if (w.jaar !== S.jaar || w.week < S.week || w.eigenaar === "webapp" || !w.maandag) return false;
+    var zo = new Date(dn(w.maandag) + 6 * 864e5).toISOString().slice(0, 10);
+    return zo >= g;
+  }).sort(function(a, b){ return a.week - b.week; });
+}
+function h1Knop(){
+  var k = document.getElementById("overnemen"); if (!k || k.disabled || document.getElementById("overnemenVanaf")) return;
+  var l = h1Vanaf(); if (l.length < 2) return;
+  var b = document.createElement("button"); b.type = "button"; b.className = "btn rand"; b.id = "overnemenVanaf";
+  b.textContent = "Alle weken vanaf W" + S.week + " overnemen (" + l.length + ": W" + l[0].week + "–W" + l[l.length - 1].week + ")";
+  b.onclick = async function(){
+    if (!confirmInline(b, "Klik nogmaals: " + l.length + " weken overnemen")) return;
+    b.disabled = true; var oud = b.textContent; b.textContent = "Overnemen… (" + l.length + " weekbladen inlezen)";
+    try {
+      var r = await gs("plannerOvernemen", S.jaar, l.map(function(w){ return { week: w.week, op: w.gewijzigd_op }; }));
+      await laad(S.jaar, S.week);
+      toast("Overgenomen: " + ((r && r.overgenomen) || []).map(function(w){ return "W" + w; }).join(", ") + ((r && r.al && r.al.length) ? " (al in de planner: " + r.al.map(function(w){ return "W" + w; }).join(", ") + ")" : ""));
+    } catch (x) { melding(esc(x.message), "fout"); b.disabled = false; b.textContent = oud; }
+  };
+  k.parentNode.insertBefore(b, k.nextSibling);
+}
+(function(){ var st = document.createElement("style"); st.textContent = "#overnemen,#overnemenVanaf{min-height:44px}"; document.head.appendChild(st); })();   /* H1: tikdoel ≥ 44 px */
+var h1WeekkopOud = toonWeekkop;
+toonWeekkop = function(){ var r = h1WeekkopOud.apply(this, arguments); try { h1Knop(); } catch (e) { console.warn("H1", e); } return r; };
+/* ---------- H4 (05/12/2026): signalen uit de echte gegevens (laatste 4 afgewerkte weken) + bijsturing voor de generator ----------
+   Knop "Signalen" naast de generatorknoppen. Per groep: signalen met waarom, n sporters en invulgraad (indicatief bij weinig gegevens);
+   "Toepassen voor de generator" = factor per groep + doel voor de volgende voorstellen (bestaande sessies blijven). Individuele signalen met naam
+   (enkel hoofdtrainers zien de planner). Server: getSignalen / bewaarBijsturing (ApiSignalen.gs). */
+var SG = { d: null };
+(function(){ var st = document.createElement("style");
+  st.textContent = "#h4sig{min-height:44px}.h4g{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0}.h4s{border-left:4px solid var(--line);padding:6px 8px;margin:6px 0}" +
+    ".h4s.hoog{border-left-color:#c62828}.h4s.middel{border-left-color:#ef6c00}.h4s.laag{border-left-color:#2e7d32}.h4s button{min-height:44px;margin-top:4px}";
+  document.head.appendChild(st); })();
+function h4Knop(){
+  var v = document.getElementById("voorstel1"); if (!v || document.getElementById("h4sig")) return;
+  var b = document.createElement("button"); b.type = "button"; b.className = "btn rand"; b.id = "h4sig"; b.textContent = "📊 Signalen";
+  b.title = "Signalen uit logboek, RPE, opmerkingen en trainerslog (laatste 4 weken) – voorstellen voor de generator";
+  b.onclick = h4Open; v.parentNode.insertBefore(b, v);
+}
+function h4Pct(x){ return Math.round((x || 0) * 100) + " %"; }
+function h4Html(){
+  var d = SG.d, h = "<h2>Signalen <span class='klein'>(" + esc(ddmm(d.periode.van)) + "–" + esc(ddmm(d.periode.tot)) + ", " + d.periode.weken + " weken)</span></h2>" +
+    "<p class='klein'>Op groepsniveau: niemand is verplicht en gemiste trainingen zijn normaal. Indicatief = minder dan " + d.drempels.sig_min_sporters + " sporters of invulgraad onder " + h4Pct(d.drempels.sig_min_invul) + ".</p>";
+  ["A", "B"].forEach(function(g){
+    var G = d.groepen[g]; if (!G) return;
+    h += "<div class='h4g'><b>Groep " + g + "</b> <span class='klein'>" + G.invullers + " van " + G.leden + " leden vullen in (" + h4Pct(G.invulgraad) + ")</span>";
+    if (!G.signalen.length) h += "<div class='klein'>Geen signalen.</div>";
+    G.signalen.forEach(function(s, i){
+      var bij = s.doel && d.bijsturing[g] && d.bijsturing[g][s.doel];
+      h += "<div class='h4s " + esc(s.ernst) + "'><b>" + esc(s.titel) + "</b>" + (s.indicatief ? " <span class='pil p-grijs'>indicatief</span>" : "") +
+        "<div class='klein'>" + esc(s.waarom) + " · " + s.n + " sporter(s) · invulgraad " + h4Pct(s.invulgraad) + "</div>" +
+        (s.actie && s.doel ? (bij ? "<div class='klein'>Bijsturing actief: volume ×" + esc(String(bij.f).replace(".", ",")) + "</div>" :
+          "<button type='button' class='btn rand' data-h4toe='" + g + "|" + i + "'>Toepassen voor de generator: " + esc(s.doel) + " volume " + (s.actie.f < 1 ? "−" : "+") + Math.round(Math.abs(1 - s.actie.f) * 100) + " %</button>") : "") + "</div>";
+    });
+    var B = d.bijsturing[g] || {}, k = Object.keys(B);
+    if (k.length) h += "<div class='klein' style='margin-top:6px'><b>Actieve bijsturingen:</b> " + k.map(function(doel){ return esc(doel) + " ×" + esc(String(B[doel].f).replace(".", ",")) + " <button type='button' class='btn klein rand' data-h4weg='" + g + "|" + esc(doel) + "' aria-label='Bijsturing " + esc(doel) + " weghalen'>×</button>"; }).join(" · ") + "</div>";
+    h += "</div>";
+  });
+  h += "<div class='h4g'><b>Individueel</b> <span class='klein'>(enkel voor trainers; niet doorsturen)</span>" + (d.individueel.length ? d.individueel.map(function(x){
+    return "<div class='h4s " + esc(x.ernst) + "'><b>" + esc(x.naam) + "</b> (" + esc(x.groep) + "): " + esc(x.titel) + " <span class='klein'>– " + esc(x.waarom) + "</span></div>"; }).join("") : "<div class='klein'>Geen individuele signalen.</div>") + "</div>";
+  return h + "<div class='knoppen'><span style='flex:1'></span><button class='btn' data-sluit>Sluiten</button></div>";
+}
+async function h4Open(){
+  var b = document.getElementById("h4sig"); if (b){ b.disabled = true; b.textContent = "Signalen laden…"; }
+  try { SG.d = await gs("getSignalen", S.jaar); dlg(h4Html()); h4Koppel(); }
+  catch (e){ melding(esc((e && e.message) || "Signalen laden mislukt."), "fout"); }
+  finally { if (b){ b.disabled = false; b.textContent = "📊 Signalen"; } }
+}
+function h4Koppel(){
+  var ovl = document.querySelectorAll(".ovl"), o = ovl[ovl.length - 1]; if (!o) return;
+  Array.prototype.forEach.call(o.querySelectorAll("[data-h4toe]"), function(k){ k.onclick = async function(){
+    var p = k.getAttribute("data-h4toe").split("|"), s = SG.d.groepen[p[0]].signalen[Number(p[1])]; k.disabled = true;
+    try { SG.d.bijsturing = await gs("bewaarBijsturing", { groep: p[0], doel: s.doel, f: s.actie.f, reden: s.titel }); o.remove(); dlg(h4Html()); h4Koppel(); toast("Bijsturing bewaard: geldt bij het volgende ⚙-voorstel."); }
+    catch (e){ k.disabled = false; melding(esc((e && e.message) || "Mislukt."), "fout"); } }; });
+  Array.prototype.forEach.call(o.querySelectorAll("[data-h4weg]"), function(k){ k.onclick = async function(){
+    var p = k.getAttribute("data-h4weg").split("|"); k.disabled = true;
+    try { SG.d.bijsturing = await gs("bewaarBijsturing", { groep: p[0], doel: p[1], weg: true }); o.remove(); dlg(h4Html()); h4Koppel(); }
+    catch (e){ k.disabled = false; melding(esc((e && e.message) || "Mislukt."), "fout"); } }; });
+}
+var h4WeekkopOud = toonWeekkop;
+toonWeekkop = function(){ var r = h4WeekkopOud.apply(this, arguments); try { h4Knop(); } catch (e) { console.warn("H4", e); } return r; };
 </script>
 </body></html>

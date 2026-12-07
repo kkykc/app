@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KKYKC – Basisinstellingen</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="api.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#c96008">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root { --bg:#fffbf6; --fg:#1f2328; --kader:#d0c4b6; --zacht:#6e6257; --oranje:#c96008; --panel:#ffffff; --rood:#c62828; --ok:#2e7d32; --geel:#fff4d6; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#16181c; --fg:#e6e6e6; --kader:#3a3f47; --zacht:#a8a29a; --panel:#1f2328; --geel:#3a3220; } }
+  :root[data-theme="dark"] { --bg:#16181c; --fg:#e6e6e6; --kader:#3a3f47; --zacht:#a8a29a; --panel:#1f2328; --geel:#3a3220; }
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:var(--bg); color:var(--fg); line-height:1.45; }
+  .band { background:var(--oranje); color:#fff; padding:12px 16px; display:flex; gap:12px; align-items:center; }
+  .band b { font-size:20px; } .band span { font-size:12px; opacity:.9; display:block; }
+  main { max-width:1180px; margin:0 auto; padding:12px 14px 60px; --kaart:var(--panel); --ln:var(--kader); --mu:var(--zacht); --or:var(--oranje); }
+  .zacht { color:var(--zacht); font-size:14px; }
+  .slot { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:10px 12px; border:1px solid var(--kader); border-left:4px solid var(--rood); border-radius:10px; background:var(--geel); margin:8px 0 12px; }
+  .slot.open { border-left-color:var(--ok); }
+  button, .knop { min-height:44px; padding:8px 14px; border-radius:10px; border:1px solid var(--kader); background:var(--panel); color:var(--fg); font:inherit; cursor:pointer; }
+  button.hoofd { background:var(--oranje); color:#fff; border-color:var(--oranje); font-weight:bold; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input, select, textarea { font:inherit; color:var(--fg); background:var(--panel); border:1px solid var(--kader); border-radius:8px; padding:8px; min-height:40px; box-sizing:border-box; }
+  input:disabled, select:disabled, textarea:disabled { background:transparent; border-style:dashed; }
+  .wrap { overflow-x:auto; border:1px solid var(--kader); border-radius:10px; background:var(--panel); }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border-bottom:1px solid var(--kader); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { position:sticky; top:0; background:var(--panel); font-size:13px; }
+  td input { width:100%; min-width:70px; } td textarea { width:100%; min-width:180px; min-height:56px; }
+  .risico { border-left:4px solid var(--rood); padding:8px 12px; background:var(--geel); border-radius:8px; margin:8px 0; font-size:14px; }
+  .acties { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  .melding { padding:10px 12px; border-radius:8px; margin:8px 0; border:1px solid var(--kader); } .melding.fout { border-color:var(--rood); color:var(--rood); } .melding.ok { border-color:var(--ok); }
+  .kaarten { display:grid; gap:10px; } .doel { border:1px solid var(--kader); border-left:6px solid #ccc; border-radius:10px; padding:10px; background:var(--panel); }
+  .doel .rij { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .doel label { font-size:12px; color:var(--zacht); display:block; }
+  @media (max-width:600px) { .doel .rij { grid-template-columns:1fr; } .band b { font-size:18px; } }
+  .sr { position:absolute; left:-9999px; }
+</style>
+</head>
+<body>
+<div class="band"><img src="icon-192.png" alt="" width="40" height="40" style="border-radius:8px"><div><span>K.K.Y.K.C. Kortrijk · enkel hoofdtrainers</span><b>Basisinstellingen</b></div></div>
+<main id="main"><p class="zacht" id="laden">Laden…</p></main>
+<script>
+/* ---------- KKYKC-app (B3, 19/11/2026 – ingevoegd door bouw_app.py, bron: app/bron_b3/app_pagina.js) ----------
+   Dashboard en planner (enkel hoofdtrainers): aanmelden met Google (api.js) en de API i.p.v. de Apps Script-aanroep.
+   Niets van de gegevens wordt op het toestel bewaard (geen browsercache: PAGINA_WIE is leeg). Enkel thema/jaar/periode blijven in de browser.
+   Afmelden = aanmeldbewijs weg + naar de startpagina: de gegevens verdwijnen met de pagina uit het geheugen. */
+var APP_PAGINA = { gestart: false };
+(function(){
+  var st = document.createElement("style");
+  st.textContent = "#appKaart{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}" +
+    " #appKaart>div{max-width:440px;width:100%;background:var(--panel,#fff);color:var(--fg,#222);border-radius:12px;padding:20px;font-family:Arial,Helvetica,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)}" +
+    " #appKaart h2{margin-top:0} #appKaart .mu{color:var(--muted,#666);font-size:14px} #appKaart .fout{color:#c62828}";
+  document.head.appendChild(st);
+})();
+function appKaartBasis(){
+  var k = document.getElementById("appKaart");
+  if (!k){ k = document.createElement("div"); k.id = "appKaart"; k.setAttribute("role", "dialog"); k.setAttribute("aria-modal", "true"); document.body.appendChild(k); }
+  return k;
+}
+var APP_LINKS = "<p class='mu'><a href='index.html' style='color:inherit'>Start</a> · <a href='privacy.html' style='color:inherit'>Privacy</a></p>";
+/* aanmelden (eerste keer of na verlopen aanmelding: de pagina blijft staan, daarna opnieuw proberen) */
+function appKaart(tekst){
+  var k = appKaartBasis();
+  k.innerHTML = "<div><h2>Aanmelden</h2><p>Meld je aan met je Google-account.</p>" +
+    "<p class='mu'>De app ziet enkel je naam en e-mailadres, geen bestanden.</p><div id='appGknop' style='min-height:44px;margin:12px 0'></div>" +
+    "<p class='fout' role='alert'></p>" + APP_LINKS + "</div>";
+  k.querySelector(".fout").textContent = tekst || "";
+  KKYKC.knop(document.getElementById("appGknop"));
+}
+function appGeenToegang(tekst){
+  var k = appKaartBasis();
+  k.innerHTML = "<div><h2>Geen toegang</h2><p class='fout' role='alert'></p><p class='mu'>Deze pagina hoort niet bij jouw rol in de app.</p>" + APP_LINKS + "</div>";
+  k.querySelector(".fout").textContent = tekst || "Geen toegang tot deze pagina.";
+}
+/* foutcodes van api.js: token/verlopen/aud → opnieuw aanmelden · test/rol → geen toegang */
+function appFoutAanmelden(code, tekst){
+  if (code === "token" || code === "verlopen" || code === "aud"){ appKaart(tekst || "Meld je opnieuw aan."); return true; }
+  if (code === "test"){ if (!window.kkykcNaarAanvraag){ window.kkykcNaarAanvraag = true; location.replace("index.html?blijf=1"); } return true; }   /* B3h: geen tester → aanvraagpagina */
+  if (code === "rol"){ appGeenToegang(tekst); return true; }
+  return false;
+}
+function appAfmelden(){ KKYKC.afmelden(); location.replace("index.html"); }
+function appStart(f){
+  if (!KKYKC.ingesteld()){ appGeenToegang("De app is nog niet ingesteld."); return; }
+  KKYKC.opAanmelden(function(){ var k = document.getElementById("appKaart"); if (k) k.remove(); if (!APP_PAGINA.gestart){ APP_PAGINA.gestart = true; f(); } });
+  if (KKYKC.aangemeld()){ APP_PAGINA.gestart = true; f(); } else appKaart("");
+}
+/* ---------- H3 (05/12/2026): Basisinstellingen (bron: app/bron_b3/instellingen_pagina.html) ----------
+   Alles eerst ALLEEN LEZEN. Aanpassen pas na ontgrendelen (WIJZIGEN typen, 10 min geldig, enkel in dit tabblad) en per onderdeel nog een bevestiging
+   met de gevolgen. De server controleert opnieuw (rol, bevestiging, versie) en schrijft een Wijzigingslog. Niets wordt op het toestel bewaard. */
+var IN = { d: null, open: 0, bevestig: "WIJZIGEN", vuil: {} };
+var ROUTES = { doelen: "Trainingsdoelen", drempels: "Drempels automatische doelen", regels: "Evaluatieregels", uitz: "Testuitzonderingen", fasen: "Fasen (evaluatie)",
+  richtwaarden: "Richtwaarden per fase", slotdoelen: "Slotdoelen (generator)", gen: "Jaarinstellingen (generator)", zones: "Zonesnelheden", tss: "TSS-tabel" };
+function $(id){ return document.getElementById(id); }
+function el(tag, attr, tekst){ var e = document.createElement(tag); if (attr) Object.keys(attr).forEach(function(k){ if (k === "class") e.className = attr[k]; else e.setAttribute(k, attr[k]); }); if (tekst != null) e.textContent = tekst; return e; }
+function isOpen(){ return Date.now() < IN.open; }
+function onderdeel(id){ return (IN.d.onderdelen || []).filter(function(o){ return o.id === id; })[0]; }
+function melding(t, soort){ var m = $("melding"); if (!m) return; m.className = "melding " + (soort || ""); m.textContent = t; m.hidden = !t; }
+function slotBalk(){
+  var b = el("div", { class: "slot" + (isOpen() ? " open" : ""), role: "status" });
+  if (isOpen()){ b.appendChild(el("span", null, "🔓 Ontgrendeld tot " + new Date(IN.open).toTimeString().slice(0, 5) + " – wijzigingen gelden meteen voor iedereen."));
+    var k = el("button", { type: "button" }, "Opnieuw vergrendelen"); k.onclick = function(){ IN.open = 0; teken(); }; b.appendChild(k); }
+  else { b.appendChild(el("span", null, "🔒 Vergrendeld – enkel bekijken. Deze instellingen worden normaal niet aangepast."));
+    var inp = el("input", { type: "text", id: "slotIn", autocomplete: "off", "aria-label": "Typ " + IN.bevestig + " om te ontgrendelen", placeholder: "typ " + IN.bevestig });
+    var k2 = el("button", { type: "button", class: "hoofd" }, "Ontgrendelen");
+    k2.onclick = function(){ if (inp.value.trim() !== IN.bevestig){ melding("Typ exact " + IN.bevestig + " om te ontgrendelen.", "fout"); inp.focus(); return; } IN.open = Date.now() + 10 * 60000; melding("", ""); teken(); };
+    b.appendChild(inp); b.appendChild(k2); }
+  return b;
+}
+function teken(){ KKYKC.sub.start({ home: "Basisinstellingen", routes: ROUTES, toon: toon, open: function(){ return false; } }); }
+function toon(r){
+  var m = $("main"); m.textContent = "";
+  if (!IN.d) { m.appendChild(el("p", { class: "zacht" }, "Laden…")); return; }
+  var mel = el("div", { id: "melding", class: "melding", role: "alert" }); mel.hidden = true;
+  if (!r){
+    m.appendChild(el("p", { class: "zacht" }, "Instellingen die de berekeningen, de generator en de evaluatie sturen. Wijzigen kan pas na ontgrendelen. Voor 2026 gebruiken de weken uit Schema 2026 tot 11/01/2027 nog de drempels, regels, fasen en zonesnelheden van Schema 2026; doelbeschrijvingen, nieuwe doelen en de TSS-tabel gelden overal."));
+    m.appendChild(slotBalk()); m.appendChild(mel);
+    var T = [["dashboard.html?beheer=toegang", "Toegangsbeheer", IN.tg ? IN.tg + (IN.tg === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers"],
+      ["dashboard.html?beheer=leden", "Groepen en leden", "groepsindeling, volwassen, inactieve leden"]];
+    Object.keys(ROUTES).forEach(function(k){ var o = onderdeel(k) || {}; T.push(["#" + k, ROUTES[k], o.fout ? "niet beschikbaar" : (o.id === "doelen" ? (o.rijen || []).length + " doelen" : o.id === "tss" ? (o.aangepast ? "aangepast" : "standaard") : (o.rijen || []).length + " rij(en)")]); });
+    var nav = el("nav", { class: "kkykc-tegels", "aria-label": "Onderdelen" }); nav.innerHTML = T.map(function(x){ return KKYKC.sub.tegelVrij(x[0], x[1], x[2]); }).join(""); m.appendChild(nav);
+    return;
+  }
+  var o = onderdeel(r); m.insertAdjacentHTML("beforeend", KKYKC.sub.kop(r));
+  m.appendChild(slotBalk()); m.appendChild(mel);
+  if (!o || o.fout){ melding((o && o.fout) || "Niet beschikbaar.", "fout"); return; }
+  m.appendChild(el("div", { class: "risico" }, "Gevolg van een wijziging: " + o.risico));
+  if (r === "doelen") return doelenScherm(m, o);
+  if (r === "zones") return zonesScherm(m, o);
+  if (r === "tss") return tssScherm(m, o);
+  tabelScherm(m, o);
+}
+function bewaarKnop(m, o, haal){
+  var a = el("div", { class: "acties" }), b = el("button", { type: "button", class: "hoofd" }, "Bewaren…"); b.disabled = !isOpen();
+  var zeker = el("button", { type: "button" }, "Ja, bewaren"); zeker.hidden = true;
+  b.onclick = function(){ if (!isOpen()) return; zeker.hidden = false; b.hidden = true; melding("Zeker? " + o.risico + " De wijziging staat in het Wijzigingslog.", "fout"); zeker.focus(); };
+  zeker.onclick = async function(){
+    zeker.disabled = true; zeker.textContent = "Bewaren…";
+    try { IN.d = await KKYKC.gs("bewaarInstelling", o.id, haal(), o.v, IN.bevestig); toon(o.id); melding(ROUTES[o.id] + " bewaard. Dashboard en planner rekenen bij de volgende opening met de nieuwe waarden.", "ok"); }
+    catch (e){ zeker.disabled = false; zeker.textContent = "Ja, bewaren"; melding((e && e.message) || "Bewaren mislukt.", "fout"); }
+  };
+  a.appendChild(b); a.appendChild(zeker); m.appendChild(a);
+}
+function veld(k, w, dis){
+  var i;
+  if (k.t === "janee"){ i = el("input", { type: "checkbox" }); i.checked = w === true || /^(true|waar|ja|1|x)$/i.test(String(w)); }
+  else if (k.t === "keuze"){ i = el("select"); (k.a || []).forEach(function(x){ var op = el("option", { value: x }, x); i.appendChild(op); }); i.value = String(w || "").toLowerCase(); }
+  else if (k.t === "datum"){ i = el("input", { type: "date" }); i.value = String(w || ""); }
+  else { i = el("input", { type: /^getal/.test(k.t) && k.t !== "getal_tekst" ? "number" : "text", step: "any" }); i.value = w == null ? "" : String(w); }
+  i.setAttribute("aria-label", k.k); i.disabled = dis || k.t === "vast"; return i;
+}
+function tabelScherm(m, o){
+  var rijen = o.rijen.map(function(r){ return r.slice(); }), wr = el("div", { class: "wrap" }), t = el("table"), dis = !isOpen();
+  var kop = el("tr"); o.kol.forEach(function(k){ kop.appendChild(el("th", null, k.k)); }); if (o.vrij) kop.appendChild(el("th", null, "")); var th = el("thead"); th.appendChild(kop); t.appendChild(th);
+  var tb = el("tbody"); t.appendChild(tb);
+  function rij(r, i){
+    var tr = el("tr");
+    o.kol.forEach(function(k, j){ var td = el("td"); if (k.t === "vast") td.textContent = String(r[j] == null ? "" : r[j]); else { var f = veld(k, r[j], dis); f.onchange = f.oninput = function(){ r[j] = f.type === "checkbox" ? f.checked : f.value; }; td.appendChild(f); } tr.appendChild(td); });
+    if (o.vrij){ var td2 = el("td"), x = el("button", { type: "button", "aria-label": "Rij " + (i + 1) + " verwijderen" }, "×"); x.disabled = dis; x.onclick = function(){ rijen.splice(rijen.indexOf(r), 1); tr.remove(); }; td2.appendChild(x); tr.appendChild(td2); }
+    tb.appendChild(tr);
+  }
+  rijen.forEach(rij); wr.appendChild(t); m.appendChild(wr);
+  if (o.vrij){ var n = el("button", { type: "button" }, "+ Rij toevoegen"); n.disabled = dis; n.onclick = function(){ var r = o.kol.map(function(){ return ""; }); rijen.push(r); rij(r, rijen.length - 1); }; var a = el("div", { class: "acties" }); a.appendChild(n); m.appendChild(a); }
+  bewaarKnop(m, o, function(){ return rijen; });
+}
+function zonesScherm(m, o){
+  var dis = !isOpen(), r = o.rijen.map(function(z){ return { zone: z.zone, kmu: z.kmu }; }), wr = el("div", { class: "wrap" }), t = el("table");
+  t.innerHTML = "<thead><tr><th>Zone</th><th>km/u</th><th>Cel</th></tr></thead>"; var tb = el("tbody");
+  o.rijen.forEach(function(z, i){ var tr = el("tr"); tr.appendChild(el("td", null, z.zone)); var td = el("td"), f = veld({ k: "km/u " + z.zone, t: "getal" }, z.kmu, dis); f.oninput = function(){ r[i].kmu = f.value; }; td.appendChild(f); tr.appendChild(td); tr.appendChild(el("td", { class: "zacht" }, z.cel)); tb.appendChild(tr); });
+  t.appendChild(tb); wr.appendChild(t); m.appendChild(wr); bewaarKnop(m, o, function(){ return r; });
+}
+function tssScherm(m, o){
+  var dis = !isOpen(), rpe = o.rpe.map(function(x){ return x.slice(); }), zone = o.zone.map(function(x){ return x.slice(); });
+  m.appendChild(el("p", { class: "zacht" }, o.aangepast ? "Aangepast (afwijkend van de standaard in de code)." : "Standaardwaarden (TrainingPeaks-schaal: 100 TSS = 1 uur op drempel)."));
+  [["TSS per uur bij RPE", rpe, "RPE ", 400], ["Typische RPE per zone", zone, "", 10]].forEach(function(blok){
+    m.appendChild(el("h3", null, blok[0])); var wr = el("div", { class: "wrap" }), t = el("table"), tb = el("tbody");
+    blok[1].forEach(function(x){ var tr = el("tr"); tr.appendChild(el("td", null, blok[2] + x[0])); var td = el("td"), f = veld({ k: blok[0] + " " + x[0], t: "getal" }, x[1], dis); f.oninput = function(){ x[1] = f.value; }; td.appendChild(f); tr.appendChild(td); tb.appendChild(tr); });
+    t.appendChild(tb); wr.appendChild(t); m.appendChild(wr); });
+  bewaarKnop(m, o, function(){ return { rpe: rpe, zone: zone }; });
+  if (o.aangepast){ var s = el("button", { type: "button" }, "Standaard terugzetten…"); s.disabled = dis; s.onclick = function(){ bewaarDirect(o, { standaard: true }); }; var a = el("div", { class: "acties" }); a.appendChild(s); m.appendChild(a); }
+}
+async function bewaarDirect(o, x){ try { IN.d = await KKYKC.gs("bewaarInstelling", o.id, x, o.v, IN.bevestig); toon(o.id); melding("Standaard teruggezet.", "ok"); } catch (e){ melding((e && e.message) || "Mislukt.", "fout"); } }
+function doelenScherm(m, o){
+  var dis = !isOpen(), vast = o.rijen.filter(function(r){ return r.vast; }).map(function(r){ return Object.assign({}, r); }), extra = o.rijen.filter(function(r){ return !r.vast; }).map(function(r){ return Object.assign({}, r); });
+  m.appendChild(el("p", { class: "zacht" }, "Bestaande doelen: enkel de beschrijving (vakterm, wat, waarom, hoe voelt het) – de naam ligt vast in de rekenkern. Nieuwe doelen: keuze in de planner, en automatisch als het trefwoord in de inhoud van een sessie staat. Schrijf verstaanbaar voor jonge sporters (❓)."));
+  var k = el("div", { class: "kaarten" }); m.appendChild(k);
+  function kaart(r, nieuw){
+    var c = el("div", { class: "doel" }); c.style.borderLeftColor = r.kleur || "#ccc";
+    var kop = el("div", { class: "rij" });
+    if (nieuw){ [["n", "Naam"], ["trefwoord", "Trefwoord (automatisch)"], ["kleur", "Kleur (#rrggbb)"]].forEach(function(v){ var w = el("div"); w.appendChild(el("label", null, v[1])); var f = el("input", { type: "text", "aria-label": v[1] }); f.value = r[v[0]] || ""; f.disabled = dis; f.oninput = function(){ r[v[0]] = f.value; }; w.appendChild(f); kop.appendChild(w); });
+      var x = el("button", { type: "button" }, "Verwijderen"); x.disabled = dis; x.onclick = function(){ extra.splice(extra.indexOf(r), 1); c.remove(); }; kop.appendChild(x); }
+    else { var b = el("b", null, r.n); kop.appendChild(b); var g = (o.gebruik || {})[r.n]; kop.appendChild(el("span", { class: "zacht" }, g ? Object.keys(g).map(function(z){ return g[z] + "× " + z; }).join(" · ") : "")); }
+    c.appendChild(kop);
+    var rij = el("div", { class: "rij" });
+    [["vakterm", "Vakterm"], ["wat", "Wat"], ["waarom", "Waarom"], ["voelt", "Hoe voelt het"]].forEach(function(v){ var w = el("div"); w.appendChild(el("label", null, v[1])); var f = el(v[0] === "vakterm" ? "input" : "textarea", { "aria-label": v[1] + (r.n ? " van " + r.n : "") }); f.value = r[v[0]] || ""; f.disabled = dis; f.oninput = function(){ r[v[0]] = f.value; }; w.appendChild(f); rij.appendChild(w); });
+    c.appendChild(rij); k.appendChild(c);
+  }
+  vast.forEach(function(r){ kaart(r, false); }); extra.forEach(function(r){ kaart(r, true); });
+  var n = el("button", { type: "button" }, "+ Nieuw doel"); n.disabled = dis; n.onclick = function(){ var r = { n: "", trefwoord: "", kleur: "#eeeeee", vakterm: "", wat: "", waarom: "", voelt: "" }; extra.push(r); kaart(r, true); };
+  var a = el("div", { class: "acties" }); a.appendChild(n); m.appendChild(a);
+  bewaarKnop(m, o, function(){ return { aanpas: vast.map(function(r){ return { n: r.n, vakterm: r.vakterm, wat: r.wat, waarom: r.waarom, voelt: r.voelt }; }), extra: extra }; });
+}
+async function laad(){
+  try { IN.d = await KKYKC.gs("getInstellingen"); IN.bevestig = IN.d.bevestig || IN.bevestig; } catch (e){ if (!appFoutAanmelden(e && e.code, e && e.message)) $("main").textContent = (e && e.message) || "Laden mislukt."; return; }
+  try { var t = await KKYKC.gs("getToegang"); IN.tg = ((t && t.aanvragen) || []).filter(function(a){ return a.status === "open"; }).length; } catch (e){ IN.tg = 0; }
+  teken();
+}
+appStart(function(){ KKYKC.rollen().then(function(r){ if (r.indexOf("hoofdtrainer") < 0){ appGeenToegang("Basisinstellingen zijn enkel voor hoofdtrainers."); return; } laad(); }, function(e){ appFoutAanmelden(e && e.code, e && e.message); }); });
+</script>
+</body>
+</html>
