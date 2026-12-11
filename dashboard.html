@@ -1775,13 +1775,15 @@ function renderSporter(naam){
     const w = weekVan(ws), wr = x.weken[w];
     k += `<div class="wk"><b>W${w}</b><br>${wr? complPil(wr.compl, `${wr.uitgevoerd}/${wr.beoordeeld}`) : ""}</div>`;
     for (let n=ws;n<ws+7;n++){
-      const pl = S.plan.filter(p=>p.groep===x.g && p.dn===n);
-      const kp = x.kp.filter(r=>r.dn===n), inv = x.inv.filter(e=>e.dn===n && !e.match);
+      const fv = x.kp.filter(r=>r.flex && r.dnUit!=null && r.dnUit!==r.dn), fvC = new Set(fv.map(r=>r.cel));   /* H2b: flex op de uitgevoerde dag */
+      const pl = S.plan.filter(p=>p.groep===x.g && p.dn===n && !fvC.has(p.cel)).concat(fv.filter(r=>r.dnUit===n).map(r=>S.plan.find(p=>p.groep===x.g && p.cel===r.cel)).filter(Boolean));
+      const kp = x.kp.filter(r=>r.dn===n || r.dnUit===n), inv = x.inv.filter(e=>e.dn===n && !e.match);
       let c = `<div class="dag ${n===VANDAAG?"vandaag":""}"><span class="dnr">${ddmm(n)}</span>`;
       for (const p of pl){ const r = kp.find(q=>q.cel===p.cel);
-        const [cls,uitleg] = r ? tpKleur(r) : ["c-gepland", n<VANDAAG?"":"gepland"];
+        let [cls,uitleg] = r ? tpKleur(r) : ["c-gepland", n<VANDAAG?"":"gepland"]; const fvR = r && r.flex && r.dnUit!=null && r.dnUit!==r.dn;
+        if (fvR) uitleg += " · flex, gepland " + DAGK[wd(r.dn)] + " " + ddmm(r.dn);   /* H2b */
         const e = r?.e, ki = KAL.push({p, r, n, sporter:naam}) - 1;
-        c += `<div class="wo ${cls}" data-kal="${ki}" tabindex="0" role="button" aria-haspopup="dialog" title="${esc(p.inh+(extraTekst(p)?" | "+extraTekst(p):""))}&#10;${esc(uitleg)}&#10;Bron: ${esc(p.cel)}"><b>${esc(p.type)}${p.dd?" · "+esc(p.dd):""}</b>${doelChip(p)}${afwChip(p)}gepland ${fmt(p.duur,0)}'${p.km?" · "+fmt(p.km)+" km":""} · ${fmt(p.tss,0)} TSS${p.rpeExp!=null?" · RPE≈"+fmt(p.rpeExp,1):""}${e?`<br>uitgev. ${e.min?Math.round(e.min)+"'":"–"}${e.km?" · "+fmt(e.km)+" km":""} · ${fmt(e.load,0)} TSS${e.rpe!=null?" · RPE "+fmt(e.rpe,0)+(e.dRpe!=null?" ("+sgnN(e.dRpe)+")":""):""}${e.gevoelRuw?" · "+esc(e.gevoelRuw):""}${e.nota?`<span class="nota">💬 ${esc(kortTekst(e.nota,45))}</span>`:""}`:""}</div>`; }
+        c += `<div class="wo ${cls}" data-kal="${ki}" tabindex="0" role="button" aria-haspopup="dialog" title="${esc(p.inh+(extraTekst(p)?" | "+extraTekst(p):""))}&#10;${esc(uitleg)}&#10;Bron: ${esc(p.cel)}"><b>${esc(p.type)}${p.dd?" · "+esc(p.dd):""}${fvR?" ⇄ flex":""}</b>${doelChip(p)}${afwChip(p)}gepland ${fmt(p.duur,0)}'${p.km?" · "+fmt(p.km)+" km":""} · ${fmt(p.tss,0)} TSS${p.rpeExp!=null?" · RPE≈"+fmt(p.rpeExp,1):""}${e?`<br>uitgev. ${e.min?Math.round(e.min)+"'":"–"}${e.km?" · "+fmt(e.km)+" km":""} · ${fmt(e.load,0)} TSS${e.rpe!=null?" · RPE "+fmt(e.rpe,0)+(e.dRpe!=null?" ("+sgnN(e.dRpe)+")":""):""}${e.gevoelRuw?" · "+esc(e.gevoelRuw):""}${e.nota?`<span class="nota">💬 ${esc(kortTekst(e.nota,45))}</span>`:""}`:""}</div>`; }
       for (const e of inv) c += `<div class="wo c-extra" data-kal="${KAL.push({e, n, sporter:naam}) - 1}" tabindex="0" role="button" aria-haspopup="dialog" title="Niet gepland (extra) of niet gekoppeld&#10;${esc(e.loadF)}&#10;Bron: ${esc(e.cel)}"><b>${esc(e.soort||e.cat)} (extra)</b>${e.min?Math.round(e.min)+"'":""}${e.km?" · "+fmt(e.km)+" km":""}${e.load?" · "+fmt(e.load,0)+" TSS":""}${e.rpe!=null?" · RPE "+fmt(e.rpe,0):""}${e.gevoelRuw?" · "+esc(e.gevoelRuw):""}${e.nota?`<span class="nota">💬 ${esc(kortTekst(e.nota,45))}</span>`:""}</div>`;
       for (const t of (A.notities||[]).filter(t=>t.sporter===naam && t.dn===n)) c += `<div class="wo c-nota" title="Opmerking zonder ingevulde training&#10;${esc(t.nota)}&#10;Bron: ${esc(t.cel)}">💬 ${esc(kortTekst(t.nota,45))}</div>`;
       k += c + `</div>`;

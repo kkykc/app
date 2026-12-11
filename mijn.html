@@ -270,7 +270,9 @@ function koppel(){
       var pr = paren.filter(function(x){ return x[0] === p; })[0];
       p.log = pr ? pr[1] : null;
       if (p.log){ var x = perDag[p.log.dn]; x.extra.splice(x.extra.indexOf(p.log), 1); p.log.p = p; p.log.b = belasting(p.log, p);
-        p.log.dRpe = p.log.rpeN != null && p.rpeExp != null ? p.log.rpeN - p.rpeExp : null; p.st = status(p, vand); if (p.log.dn !== p.dn) p.st.t += ' (op ' + ddmm(p.log.dn) + ')'; }
+        p.log.dRpe = p.log.rpeN != null && p.rpeExp != null ? p.log.rpeN - p.rpeExp : null; p.st = status(p, vand);
+        if (p.log.dn !== p.dn){   /* H2b (10/12/2026): flex tonen op de dag van uitvoering, niet op de plandag */
+          p.st.t += ' · flex (gepland ' + ddmm(p.dn) + ')'; var pd = perDag[p.dn].p; pd.splice(pd.indexOf(p), 1); x.p.push(p); } }
       else p.st = dnr(p.vt) >= vand ? {c: 'c-gepland', t: KFLEX.tekst(p)} : {c: 'c-niet', t: 'niet ingevuld (' + KFLEX.tekst(p).replace('deze week, ', '') + ')'};
     });
   }
@@ -335,7 +337,7 @@ function snel(km, mi){ return km && mi ? km / (mi / 60) : null; }
 function kalDetail(k){
   var it = KAL[k], p = it.p || null, e = p ? p.log : it.t, h = '';
   if (p){
-    h += '<h3>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</h3><div class="mu">' + esc(p.type || '') + (p.type ? ' · ' : '') + esc(p.st.t) + '</div>' + chip(p.i) + tlBlok(p);
+    h += '<h3>' + esc(datum(p.flex && p.log ? p.log.d : p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</h3><div class="mu">' + esc(p.type || '') + (p.type ? ' · ' : '') + esc(p.st.t) + '</div>' + chip(p.i) + tlBlok(p);
   } else h += '<h3>' + esc(datum(e.d)) + (e.dd ? ' · ' + esc(e.dd) : '') + '</h3><div class="mu">Extra training (niet gepland voor je groep op deze dag)</div>';
   if (p && e){
     var ok = e.kmOk !== false, rij = function(l, g, u, v){ return '<tr><th scope="row">' + l + '</th><td>' + g + '</td><td>' + u + '</td><td>' + (v || '') + '</td></tr>'; };
