@@ -536,7 +536,7 @@ function doelKleur(d){ const m = (S.inst.doelen || {})[d]; return m && m.kleur ?
 function doelChip(d){ return d ? `<span class="doelchip" style="background:${esc(doelKleur(d))}">${esc(d)}</span>` : ""; }
 function weekTot(groep, lijst){
   const t = { tss:0, duur:0, km:0, z:[0,0,0,0,0,0], n:0, items:[] };
-  (lijst || S.d.sessies).forEach(s => { if (s.groep !== groep || s.categorie === "opwarming") return; const b = bereken(s, lijst); if (!b.telt) return;
+  (lijst || S.d.sessies).forEach(s => { if (s.groep !== groep || s.categorie === "opwarming" || s.flex_doelgroep === "vrijwillig") return; const b = bereken(s, lijst); if (!b.telt) return;   /* 21/12: vrijwillig telt niet mee */
     t.tss += b.tss; t.duur += b.duur; t.km += b.km || 0; b.z.forEach((v, i) => t.z[i] += v); t.n++; t.items.push({ s: s, b: b }); });
   return t;
 }
@@ -785,7 +785,9 @@ function nieuweSessie(g, dat, dd){
     s.land_min = /core/i.test(doel) ? 60 : 40; s.land_type = /core/i.test(doel) ? "Core-stability" : "Loop rustig";
     s.inhoud_extra = /core/i.test(doel) ? "Core-stability (landtraining)" : "Cardio (lopen/fietsen)";
   } else s.sets_json = JSON.stringify({ invaren: { min: 10, sec: 0 }, uitvaren: { min: 0, sec: 0 }, sets: [leegSet()] });
-  if (sl && sl.vast_flex === "flex"){ const d = datums(); s.venster_van = d[0]; s.venster_tot = d[3]; s.flex_doelgroep = "alle"; }
+  if (sl && sl.vast_flex === "flex"){ const d = datums(), tk = doel + " " + String(sl.opmerking || ""), vm = /ma\s*[–-]\s*(di|wo|do|vr|za|zo)/i.exec(tk), vrij = /vrijwillig|eigen initiatief|fitness/i.test(tk);
+    s.venster_van = d[0]; s.venster_tot = d[vm ? ["ma","di","wo","do","vr","za","zo"].indexOf(vm[1].toLowerCase()) : vrij ? 6 : 3]; s.flex_doelgroep = vrij ? "vrijwillig" : "alle";
+    if (vrij && /kracht|fitness/i.test(doel)){ s.land_min = 60; s.land_type = "Kracht zaal"; s.inhoud_extra = "Fitness-voorstel (vrijwillig): krachtsessie voor wie op eigen initiatief naar de fitness gaat"; } }
   return s;
 }
 function zoneOpties(v){ return ["", ...ZONES].map(z => `<option ${String(v || "").toUpperCase() === z ? "selected" : ""} value="${z}">${z || "–"}</option>`).join(""); }
@@ -851,7 +853,7 @@ function openEditor(s0, opties){
     ${C ? "" : `<details ${s.venster_van ? "open" : ""}><summary class="klein" style="margin-top:8px;cursor:pointer">Flexibele sessie (sporter kiest zelf de dag)</summary>
       <div class="r3"><div><label>Van</label><select id="e-vvan"><option value=""></option>${d.map(x => `<option ${x === s.venster_van ? "selected" : ""}>${x}</option>`).join("")}</select></div>
       <div><label>Tot</label><select id="e-vtot"><option value=""></option>${d.map(x => `<option ${x === s.venster_tot ? "selected" : ""}>${x}</option>`).join("")}</select></div>
-      <div><label>Doelgroep</label><select id="e-vdg"><option value="alle" ${s.flex_doelgroep !== "volwassenen" ? "selected" : ""}>alle</option><option value="volwassenen" ${s.flex_doelgroep === "volwassenen" ? "selected" : ""}>volwassenen</option></select></div></div>
+      <div><label>Doelgroep</label><select id="e-vdg"><option value="alle" ${["volwassenen","vrijwillig"].indexOf(s.flex_doelgroep) < 0 ? "selected" : ""}>alle</option><option value="volwassenen" ${s.flex_doelgroep === "volwassenen" ? "selected" : ""}>volwassenen</option><option value="vrijwillig" ${s.flex_doelgroep === "vrijwillig" ? "selected" : ""}>vrijwillig (telt niet mee)</option></select></div></div>
       <div class="klein">Water-flex enkel voor volwassenen (beslissing 4). De koppeling met het logboek volgt in F4; tot dan telt de sessie op de gekozen dag.</div></details>`}`}
     </fieldset>
     <div class="prev" id="e-prev" aria-live="polite"></div>

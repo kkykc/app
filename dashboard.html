@@ -382,7 +382,7 @@ function pasPlanningToe(jaren, r){
   S.plan = [];
   (r.plan||[]).forEach(x => S.plan.push({...x, dn:dnIso(x.d)}));
   S.plan.sort((a,b)=>a.dn-b.dn || String(a.dd).localeCompare(String(b.dd)));
-  S.plan.forEach(p => { p.tss = planTss(p); p.rpeExp = p.duur>0 && p.cat!=="overig" ? rpeVanTssUur(p.tss/(p.duur/60)) : null; });
+  S.plan.forEach(p => { const t0 = planTss(p); p.tss = p.fx==="vrijwillig" ? 0 : t0; p.rpeExp = p.duur>0 && p.cat!=="overig" ? rpeVanTssUur(t0/(p.duur/60)) : null; });   /* 21/12: vrijwillig */
 }
 function pasTlogToe(t){ S.tlog = t && t.items ? t : {items:{}}; pasTrainerslogToe(); }
 function pasCtlToe(x){ S.ctl = x ? {...CTL0(), ...x} : CTL0(); }
@@ -775,7 +775,7 @@ function leesLogboek(){
 /* ============================== 5. koppeling plan ↔ uitvoering ============================== */
 /* flex_kern.js – H2 (05/12/2026): koppeling van FLEXIBELE sessies (plan-planner §7 F4). Eén implementatie, ingevoegd door bouw_app.py in dashboard.html
    (ook Mijn groepen) en mijn.html (Mijn trainingen); de node-test laadt hetzelfde bestand. Geen gegevens, enkel regels.
-   Plan-object (server, ApiFlex.gs): vv/vt = venster van/tot (jjjj-mm-dd), fx = 'alle' | 'volwassenen'.
+   Plan-object (server, ApiFlex.gs): vv/vt = venster van/tot (jjjj-mm-dd), fx = 'alle' | 'volwassenen' | 'vrijwillig' (21/12: voorstel, nooit "gemist", geen geplande TSS).
    Regels (beslissingen 05/12):
    - flex = venster ingevuld; LAND voor iedereen (tenzij fx = volwassenen), WATER enkel voor volwassenen (Groepen en leden → Volwassen; leeg = niet volwassen).
      Wie de flex-regel niet krijgt, wordt gekoppeld zoals een vaste sessie (zelfde dag).
@@ -818,8 +818,9 @@ var KFLEX = (function () {
   var DAG = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
   function dagNaam(iso) { var p = String(iso).split('-'); return DAG[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()]; }
   /* tekst voor sporters: "deze week, kies zelf de dag (ma–do)" */
-  function tekst(p) { return 'deze week, kies zelf de dag (' + dagNaam(p.vv) + '–' + dagNaam(p.vt) + ')'; }
-  return { isFlex: isFlex, past: past, wijs: wijs, landGroep: landGroep, tekst: tekst, dagNaam: dagNaam };
+  function tekst(p) { return (p.fx === 'vrijwillig' ? 'vrijwillig voorstel, ' : '') + 'deze week, kies zelf de dag (' + dagNaam(p.vv) + '–' + dagNaam(p.vt) + ')'; }
+  function vrijwillig(p) { return !!p && p.fx === 'vrijwillig'; }
+  return { isFlex: isFlex, past: past, wijs: wijs, landGroep: landGroep, tekst: tekst, dagNaam: dagNaam, vrijwillig: vrijwillig };
 })();
 if (typeof module !== 'undefined') module.exports = KFLEX;
 function koppel(invoer, controle){
@@ -861,7 +862,7 @@ function koppel(invoer, controle){
         r.flex = true; r.vv = p.vv; r.vt = p.vt;
         const wekenV = []; for (let n=vv; n<=vt; n++) wekenV.push(weekVan(n));
         if (e){ gebruikt.add(e); zetUit(r, p, e); r.dnUit = e.dn; if (e.dn!==p.dn) r.opm = (r.opm?r.opm+"; ":"")+"flex: uitgevoerd op " + (ddmm(e.dn)); kop.push(r); continue; }
-        if (vt >= VANDAAG) continue;                                   /* venster loopt nog: gepland, niet gemist */
+        if (vt >= VANDAAG || KFLEX.vrijwillig(p)) continue;            /* venster loopt nog: gepland, niet gemist · 21/12: vrijwillig nooit gemist */
         if (!wekenV.some(w=>actief.has(w))){ r.status = "niet gelogd"; kop.push(r); continue; }
         r.status = "gemist"; r.opm = "flex " + (ddmm(vv)) + "–" + (ddmm(vt)) + ": geen invoer van deze soort"; kop.push(r);
       }

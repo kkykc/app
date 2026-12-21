@@ -208,8 +208,9 @@ function gevoelScore(gv){
 function bereidPlan(){
   D.plan.forEach(function(p){
     if (!p.cat) p.cat = cat((p.type || '') + ' ' + (p.inh || '')) || 'overig';   /* C-groep: enkel tekst */
-    p.tss = (p.z || p.lm) ? planTss(p) : null;
-    p.rpeExp = p.tss != null && p.duur > 0 && p.cat !== 'overig' ? rpeVanTssUur(p.tss / (p.duur / 60)) : null;
+    var t0 = (p.z || p.lm) ? planTss(p) : null;
+    p.tss = t0 != null && p.fx === 'vrijwillig' ? 0 : t0;   /* 21/12: vrijwillig voorstel telt niet mee in de geplande belasting */
+    p.rpeExp = t0 != null && p.duur > 0 && p.cat !== 'overig' ? rpeVanTssUur(t0 / (p.duur / 60)) : null;
   });
 }
 /* logboek: tijd, afstand, RPE, gevoel en categorie lezen met dezelfde grenzen als het dashboard */
@@ -273,7 +274,7 @@ function koppel(){
         p.log.dRpe = p.log.rpeN != null && p.rpeExp != null ? p.log.rpeN - p.rpeExp : null; p.st = status(p, vand);
         if (p.log.dn !== p.dn){   /* H2b (10/12/2026): flex tonen op de dag van uitvoering, niet op de plandag */
           p.st.t += ' · flex (gepland ' + ddmm(p.dn) + ')'; var pd = perDag[p.dn].p; pd.splice(pd.indexOf(p), 1); x.p.push(p); } }
-      else p.st = dnr(p.vt) >= vand ? {c: 'c-gepland', t: KFLEX.tekst(p)} : {c: 'c-niet', t: 'niet ingevuld (' + KFLEX.tekst(p).replace('deze week, ', '') + ')'};
+      else p.st = dnr(p.vt) >= vand ? {c: 'c-gepland', t: KFLEX.tekst(p)} : KFLEX.vrijwillig(p) ? {c: 'c-gepland', t: 'vrijwillig voorstel (niet gedaan)'} : {c: 'c-niet', t: 'niet ingevuld (' + KFLEX.tekst(p).replace('deze week, ', '') + ')'};
     });
   }
   return perDag;
@@ -552,7 +553,7 @@ function blokBoodschap(){
 
 /* flex_kern.js – H2 (05/12/2026): koppeling van FLEXIBELE sessies (plan-planner §7 F4). Eén implementatie, ingevoegd door bouw_app.py in dashboard.html
    (ook Mijn groepen) en mijn.html (Mijn trainingen); de node-test laadt hetzelfde bestand. Geen gegevens, enkel regels.
-   Plan-object (server, ApiFlex.gs): vv/vt = venster van/tot (jjjj-mm-dd), fx = 'alle' | 'volwassenen'.
+   Plan-object (server, ApiFlex.gs): vv/vt = venster van/tot (jjjj-mm-dd), fx = 'alle' | 'volwassenen' | 'vrijwillig' (21/12: voorstel, nooit "gemist", geen geplande TSS).
    Regels (beslissingen 05/12):
    - flex = venster ingevuld; LAND voor iedereen (tenzij fx = volwassenen), WATER enkel voor volwassenen (Groepen en leden → Volwassen; leeg = niet volwassen).
      Wie de flex-regel niet krijgt, wordt gekoppeld zoals een vaste sessie (zelfde dag).
@@ -595,8 +596,9 @@ var KFLEX = (function () {
   var DAG = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
   function dagNaam(iso) { var p = String(iso).split('-'); return DAG[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()]; }
   /* tekst voor sporters: "deze week, kies zelf de dag (ma–do)" */
-  function tekst(p) { return 'deze week, kies zelf de dag (' + dagNaam(p.vv) + '–' + dagNaam(p.vt) + ')'; }
-  return { isFlex: isFlex, past: past, wijs: wijs, landGroep: landGroep, tekst: tekst, dagNaam: dagNaam };
+  function tekst(p) { return (p.fx === 'vrijwillig' ? 'vrijwillig voorstel, ' : '') + 'deze week, kies zelf de dag (' + dagNaam(p.vv) + '–' + dagNaam(p.vt) + ')'; }
+  function vrijwillig(p) { return !!p && p.fx === 'vrijwillig'; }
+  return { isFlex: isFlex, past: past, wijs: wijs, landGroep: landGroep, tekst: tekst, dagNaam: dagNaam, vrijwillig: vrijwillig };
 })();
 if (typeof module !== 'undefined') module.exports = KFLEX;
 /* ---------- B7 (22/11/2026, enkel de app): jaarbeeld zoals het dashboard ----------
@@ -617,7 +619,7 @@ function jaarBeeld(){
   var vand = dnr(D.vandaag), maandag = function(n){ return n - wdag(n); };
   var pl = D.pj.map(function(q){
     var p = {d: q.d, dn: dnr(q.d), dd: q.dd || '', cat: q.cat || 'overig', z: q.z || [], lm: q.lm || 0, lt: q.lt || '', duur: q.duur || 0, km: q.km, s: q.s || '', inh: q.rem ? 'met rem' : '', vv: q.vv || '', vt: q.vt || '', fx: q.fx || ''};
-    p.tss = (p.z.some(function(v){ return v; }) || p.lm) ? planTss(p) : 0;
+    p.tss = p.fx === 'vrijwillig' ? 0 : (p.z.some(function(v){ return v; }) || p.lm) ? planTss(p) : 0;   /* 21/12: vrijwillig telt niet mee */
     p.rpeExp = p.duur > 0 && p.cat !== 'overig' ? rpeVanTssUur(p.tss / (p.duur / 60)) : null;
     return p; });
   var inv = (D.hist || []).map(function(t){ return {d: t.d, dd: t.dd, soort: t.soort, afstand: t.afstand, tijd: t.tijd, rpe: t.rpe}; });
@@ -642,7 +644,7 @@ function jaarBeeld(){
     flexP.forEach(function(p){
       var w = maandag(p.dn), pr = paren.filter(function(x){ return x[0] === p; })[0], r = {p: p, dn: p.dn, w: w, st: '', e: null, flex: true};
       if (pr){ pr[1].m = p; r.st = 'u'; r.e = pr[1]; kp.push(r); return; }
-      if (dnr(p.vt) >= vand) return;   /* venster loopt nog */
+      if (dnr(p.vt) >= vand || KFLEX.vrijwillig(p)) return;   /* venster loopt nog · 21/12: vrijwillig nooit gemist */
       var wv = []; for (var n = dnr(p.vv); n <= dnr(p.vt); n++) wv.push(maandag(n));
       r.st = wv.some(function(x){ return actief[x]; }) ? 'g' : 'nl'; kp.push(r);
     });
