@@ -395,7 +395,8 @@ async function laadPlanning(vers){
   $("#status").textContent = "Planning laden…";
   const jaren = await gs("getJaren");
   if (!jaren.length){ $("#app").innerHTML = `<div class="leeg">Geen jaar ingesteld in Config.gs.</div>`; return; }
-  const gekozen = jaren.includes(Number(lsGet("kkykc-jaar"))) ? Number(lsGet("kkykc-jaar")) : jaren[0];
+  const isoNu = (() => { const d = new Date(); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); return d.getFullYear(); })();   /* 21/12 */
+  const gekozen = jaren.includes(Number(lsGet("kkykc-jaar"))) ? Number(lsGet("kkykc-jaar")) : jaren.includes(isoNu) ? isoNu : jaren[0];
   const stP = Promise.resolve(null);   /* KKYKC-app: geen browsercache */
   const leeg = () => null;
   const [r, tl, ctl, wed] = await Promise.all([gs("getPlanning", gekozen, !!vers), gs("getTrainerslog", gekozen).catch(leeg), gs("getControle", gekozen).catch(leeg), gs("getSeizoen").catch(e => ({fout:(e && e.message) || "fout"}))]);
