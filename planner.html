@@ -294,7 +294,7 @@ var RK = (function () {
 
   /* ---------- doel automatisch (KX, Doelen.gs) ---------- */
   var DREMPELS_STD = { DOEL_T3_MIN: 5, DOEL_T2_MIN: 8, DOEL_SNEL_MIN: 1.5, DOEL_OU_T2_MIN: 6, DOEL_OU_T3_MIN: 4 };
-  var LANDDOEL = { 'kracht zaal': 'Kracht', 'core-stability': 'Core & stabiliteit', 'core': 'Core & stabiliteit', 'loop tempo': 'Tempo', 'loop rustig': 'Alternatieve duur', 'fietsen': 'Alternatieve duur' };
+  var LANDDOEL = { 'ergo & houding': 'Kracht & techniek', 'kracht zaal': 'Kracht', 'core-stability': 'Core & stabiliteit', 'core': 'Core & stabiliteit', 'loop tempo': 'Tempo', 'loop rustig': 'Alternatieve duur', 'fietsen': 'Alternatieve duur' };
   /* o = { keuze, inh (kolom C), z (zoneminuten van de rij zonder opwarming), lm (KT), lt (KU), groep } */
   function doelAuto(o, dr) {
     dr = dr || DREMPELS_STD;
@@ -311,8 +311,8 @@ var RK = (function () {
       if (t(/met rem/)) return 'Krachtuithouding (rem)';
       if (t(/over-under|over\/under|overunder/)) return 'Over-under';
       if (t(/racetempo|race pace|verzuring/)) return 'Racetempo';
-      if (t(/startladder|starts/)) return 'Starts & techniek';
-      if (t(/techniek/)) return 'Starts & techniek';
+      if (t(/startladder|starts/)) return 'Snelheid';
+      if (t(/ergo/)) return 'Kracht & techniek';
       if (t(/herstel|recuperatie/)) return 'Herstel';
       return '';
     }
@@ -324,12 +324,14 @@ var RK = (function () {
     if (t(/met rem/)) return 'Krachtuithouding (rem)';
     if (t(/over-under|over\/under|overunder/) || (z[2] >= d('DOEL_OU_T2_MIN') && z[3] >= d('DOEL_OU_T3_MIN') && /T2 \+ [^()]*T3|T3 \+ [^()]*T2/.test(C))) return 'Over-under';
     if (t(/racetempo|race pace|verzuring/)) return 'Racetempo';
-    if (t(/startladder|starts/)) return 'Starts & techniek';
+    /* 20/12: doel 'Starts & techniek' vervalt. Starts = Snelheid (na de zoneregels, zodat racesimulaties met T4 hun zone-doel houden);
+       techniek op het water is een focus binnen de sessie, geen doel; droge kracht + techniek (ergo, houding) = 'Kracht & techniek'. */
+    if (som === 0 && t(/ergo/)) return 'Kracht & techniek';
     if (som === 0) return LANDDOEL[String(o.lt || '').toLowerCase()] || '';
     if (z[3] >= d('DOEL_T3_MIN')) return 'VO2max';
     if (z[2] >= d('DOEL_T2_MIN')) return 'Tempo';
     if (z[4] + z[5] >= d('DOEL_SNEL_MIN')) return 'Snelheid';
-    if (t(/techniek/)) return 'Starts & techniek';
+    if (t(/startladder|starts/)) return 'Snelheid';
     if (t(/herstel|recuperatie/)) return 'Herstel';
     return 'Aerobe basis';
   }
@@ -350,7 +352,7 @@ var RK = (function () {
   var TSS_STD = {
     rpe_per_uur: { '0': 0, '1': 20, '2': 30, '3': 40, '4': 50, '5': 60, '6': 70, '7': 80, '8': 100, '9': 120, '10': 140 },
     zone_rpe: { T0: 1, T1: 2.5, T2: 5, T3: 6, T4: 7.5, TMAX: 9 },
-    land_rpe: { 'Loop rustig': 3, 'Loop tempo': 6, 'Fietsen': 2.5, 'Core-stability': 3, 'Kracht zaal': 5, 'Overig': 3 },
+    land_rpe: { 'Loop rustig': 3, 'Loop tempo': 6, 'Fietsen': 2.5, 'Core-stability': 3, 'Kracht zaal': 5, 'Ergo & houding': 4, 'Overig': 3 },
     rem_rpe: 1.0, rem_zones: ['T1', 'T2', 'T3', 'T4', 'TMAX']
   };
   function tssCfg_(t) { var o = {}, k; for (k in TSS_STD) o[k] = TSS_STD[k]; for (k in (t || {})) o[k] = t[k]; return o; }
