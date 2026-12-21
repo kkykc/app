@@ -333,6 +333,11 @@ function afwBlok(it, p){
   return `<div class="afw ${cls}"><b>${esc(STATUS_TXT[it.status]||it.status)}</b>${it.reden ? " · "+esc(REDENEN[it.reden]||it.reden) : ""}${uit ? "<br>"+uit : ""}${it.opm ? `<br>💬 ${esc(it.opm)}` : ""}
     <div class="hist">${esc(door)} · ${esc(tijd)}${(it.hist||[]).length ? ` · ${it.hist.length} eerdere versie${it.hist.length===1?"":"s"}` : ""}</div></div>`;
 }
+function krBlok(p){   /* H5a */
+  const k = p.kr; if (!k) return "";
+  const tp = (k.oef||[]).filter(o => o.tp).map(o => `<li><b>${esc(o.naam)}</b>: ${esc(o.tp)}${o.alt ? ` <span class="meta">(jeugd/alternatief: ${esc(o.alt)})</span>` : ""}</li>`).join("");
+  return `<details class="opw" open><summary>🏋 ${esc(k.kop)}</summary>${k.opwarming ? `<div class="meta">Opwarming: ${esc(k.opwarming)}</div>` : ""}<ul style="margin:4px 0 0 18px;padding:0">${(k.regels||[]).map(x => `<li>${esc(x)}</li>`).join("")}</ul>${tp ? `<details style="margin-top:4px"><summary class="meta">Techniekpunten</summary><ul style="margin:4px 0 0 18px;padding:0">${tp}</ul></details>` : ""}</details>`;
+}
 function owBlok(p){
   if (!p.ow) return "";
   const min = (p.ow.z||[]).reduce((a,b) => a + (Number(b)||0), 0);
@@ -342,7 +347,7 @@ function kaart(p){
   const it = S.items[p.cel], voorbij = p.dn <= VANDAAG();
   const meta = [p.duur ? fmt(p.duur)+" min" : "", p.km ? fmt(p.km,1)+" km" : ""].filter(Boolean).join(" · ");
   return `<div class="kaart${!it && status(p)==="tebev" ? " st-tebev-k" : ""}" data-cel="${esc(p.cel)}"><h3>${esc(p.type)}${p.dd ? " · "+esc(p.dd) : ""} ${doelChip(p)}${it ? `<span class="pil ${it.status==="ok"?"p-ok":it.status==="niet_doorgegaan"?"p-bad":"p-warn"}">${esc(STATUS_TXT[it.status])}</span>` : status(p)==="tebev" ? `<span class="pil p-warn">Nog te bevestigen</span>` : ""}</h3>
-    <div class="inh">${esc(p.inh||"–")}</div>${owBlok(p)}<div class="meta">${zones(p)}${meta ? (p.z&&p.z.some(Boolean)?" · ":"")+meta : ""}</div>${B.bib ? planBlok(p) : ""}${afwBlok(it, p)}
+    <div class="inh">${esc(p.inh||"–")}</div>${owBlok(p)}${krBlok(p)}<div class="meta">${zones(p)}${meta ? (p.z&&p.z.some(Boolean)?" · ":"")+meta : ""}</div>${B.bib ? planBlok(p) : ""}${afwBlok(it, p)}
     <div class="acties"><button class="btn klein" data-act="ok" ${voorbij ? "" : "disabled"}>✓ Zoals gepland</button><button class="btn rand klein" data-act="edit" ${voorbij ? "" : "disabled"}>✎ Aanpassen / opmerking</button>${voorbij ? "" : `<span class="meta" style="align-self:center">Nog niet gebeurd</span>`}<button class="btn rand klein" data-act="notitie" title="Notitie voor de volgende trainer">📝</button>${notBadge(p)}${opmBadge(p)}</div></div>`;
 }
 /* ---- status per training ---- */

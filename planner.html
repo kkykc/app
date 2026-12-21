@@ -84,6 +84,8 @@ button,select,textarea,input{font:inherit;color:inherit}
 .dlg h2{margin:0 0 6px;font-size:17px}.dlg label{display:block;font-weight:bold;font-size:12.5px;margin:8px 0 3px}
 .dlg input[type=text],.dlg input[type=number],.dlg input[type=date],.dlg select,.dlg textarea{width:100%;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
 .dlg textarea{min-height:56px;resize:vertical}
+.kr-rij{display:grid;grid-template-columns:minmax(150px,2fr) 46px 46px 70px 92px 54px 50px 64px 56px minmax(80px,1fr) 34px;gap:4px;align-items:center;margin:3px 0}.kr-rij input,.kr-rij select{min-width:0;width:100%}.kr-kop{font-size:12px;color:var(--muted)}.kr-blok{border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px}
+@media (max-width:760px){.kr-rij{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:2px;border-bottom:1px dashed var(--line);padding-bottom:4px}.kr-rij [data-k=oef],.kr-rij [data-k=opm]{grid-column:1/-1}.kr-kop{display:none}.kr-blok .r4,.kr-blok .r2{grid-template-columns:repeat(2,minmax(0,1fr))}.dlg fieldset{min-width:0}.dlg .r3,.dlg .set .r2{grid-template-columns:1fr}.dlg .r4{grid-template-columns:repeat(2,minmax(0,1fr))}.dlg select,.dlg input{min-width:0;max-width:100%}}
 .r3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.r4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .set{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:8px 0;background:var(--panel)}
 .set .kop{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
@@ -373,7 +375,8 @@ var RK = (function () {
       var z = ZONES[i], r = (c.zone_rpe[z] !== undefined ? c.zone_rpe[z] : 3) + ((c.rem_zones || []).indexOf(z) >= 0 ? rem : 0);
       s += ((p.z && p.z[i]) || 0) / 60 * tssUur(r, t);
     }
-    if (p.lm) { var lr = c.land_rpe[p.lt]; if (lr === undefined) lr = c.land_rpe.Overig !== undefined ? c.land_rpe.Overig : 3; s += p.lm / 60 * tssUur(lr, t); }
+    if (p.lm) { var lr = p.krpe !== null && p.krpe !== undefined && p.krpe !== '' && isFinite(Number(p.krpe)) ? Number(p.krpe) : c.land_rpe[p.lt];   /* H5a: krachtsessie = verwachte RPE uit kracht_json */
+      if (lr === undefined) lr = c.land_rpe.Overig !== undefined ? c.land_rpe.Overig : 3; s += p.lm / 60 * tssUur(lr, t); }
     return s;
   }
   function rpeVerwacht(p, t) { return p.duur > 0 && p.cat !== 'overig' ? rpeVanTssUur(tss(p, t) / (p.duur / 60), t) : null; }
@@ -447,6 +450,259 @@ var RK = (function () {
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RK;
 
+/* ===================== KKYKC – krachtmodule (kracht.js) – H5a 21/12/2026 =====================
+   Eén implementatie voor de server (KrachtKern.gs in de API, via bouw_planner.py), de planner-pagina en de node-tests.
+   Plan: plan-app-H5-kracht-2026-12-05.md (§2 datamodel, §5 periodisering, §7 startbibliotheek) + beslissingen 21/12 (E1–E4, K2, fitness-voorstel).
+   kracht_json (kolom in tab Sessies van Planning KKYKC, geen persoonsgegevens):
+   { soort, vorm: 'sequentieel'|'alternerend'|'circuit', rondes, opwarming, duur_min, rpe_verwacht, plan (id trainersportaal), vrijwillig,
+     station_min, beurtrol: { station, min_per_sporter }, oefeningen: [ { oef, station, sets, herh, int: { soort, waarde }, rir, tempo, rust_s, opm } ] }
+   Belasting (beslist 05/12): TSS = duur/60 × TSS/u(rpe_verwacht) – dezelfde tabel als de rest van de app (reken.js, p.krpe).
+   Regels: geen dubbele slash buiten commentaar, geen backslash-aanhalingsteken. */
+var KR = (function () {
+  'use strict';
+  var VERSIE = 'k1';
+  var SOORTEN = ['basiskracht', 'hypertrofie', 'maximale kracht', 'explosieve kracht', 'snelkracht', 'krachtuithouding'];
+  var VORMEN = ['sequentieel', 'alternerend', 'circuit'];
+  var INT = ['%1RM', 'RPE', 'RIR', 'kg', 'lichaam'];
+  /* standaardtabel (plan §2): cursus = vork, club = voorinvulling, + RIR. Aanpasbaar in Basisinstellingen (tab KrachtModaliteiten). */
+  var MOD_KOL = ['soort', 'vork_min', 'vork_max', 'club', 'herh', 'sets', 'rir', 'tempo', 'rust_s', 'rpe'];
+  var MOD_STD = [
+    ['basiskracht', 50, 70, 60, '10-15', 3, '3-4', '1-0-1', 90, 4],
+    ['hypertrofie', 60, 85, 72, '8-12', 4, '1-3', '2-0-3', 120, 6],
+    ['maximale kracht', 90, 100, 85, '3-5', 4, '1-2', 'normaal', 180, 7],
+    ['explosieve kracht', 50, 80, 60, '3-6', 4, '3+', 'max', 180, 6],
+    ['snelkracht', 20, 50, 35, '6-10', 3, '4+', 'max', 150, 5],
+    ['krachtuithouding', 20, 50, 40, '20-30', 3, '2-4', '1-0-1', 60, 5]];
+  /* startbibliotheek (plan §7 + E4: ids zoals het trainersportaal, met koppeltekens). de hoofdtrainer vult aan in Basisinstellingen (tab KrachtOefeningen). */
+  var OEF_KOL = ['id', 'naam', 'categorie', 'keten', 'specificiteit', 'spiergroepen', 'uitleg', 'techniekpunten', 'materiaal', 'stap_kg', 'rm_test', 'jeugd_alt', 'kerntest'];
+  var OEF_STD = [
+    ['bankdrukken', 'Bankdrukken (halterstang)', 'compound', 'open', 'semi', 'borst, schouders, triceps', 'Duwkracht voor de uithaal en de stabiliteit van de schouder.', 'schouderbladen samen en laag; voeten plat; stang naar onderkant borst; ellebogen ± 45°', 'halterstang, rack, bank', 2.5, 'ja', 'db-press', 'ja'],
+    ['bench-pull', 'Liggend roeien (prone bench pull)', 'compound', 'open', 'semi', 'rug, achterste schouder, biceps', 'Trekkracht zoals in de haal; kerntest voor de trek/duw-verhouding.', 'borst blijft op de bank; trek de stang tegen de bank; gecontroleerd zakken', 'halterstang, hoge bank', 2.5, 'ja', 'db-row', 'ja'],
+    ['optrekken', 'Optrekken (pull-up, + kg)', 'compound', 'gesloten', 'semi', 'brede rugspier, biceps', 'Trekkracht met het eigen lichaam; extra kg wanneer 10 lukken.', 'volledig uithangen; borst naar de stang; geen zwaai', 'optrekstang, gewichtsgordel', 2, 'ja', 'omgekeerd-roeien', 'ja'],
+    ['db-press', 'Dumbbell press', 'compound', 'open', 'aspecifiek', 'borst, schouders, triceps', 'Duwen met vrije gewichten, elke arm apart.', 'schouderbladen vast; polsen recht boven de ellebogen', 'dumbbells, bank', 2, 'nee', 'pushup', 'nee'],
+    ['db-row', 'Eenarmig dumbbell roeien', 'compound', 'open', 'aspecifiek', 'rug, biceps', 'Trekken met één arm, romp stabiel.', 'rug plat; elleboog langs het lichaam naar de heup', 'dumbbell, bank', 2, 'nee', '', 'nee'],
+    ['omgekeerd-roeien', 'Omgekeerd roeien (stang in rack)', 'compound', 'gesloten', 'aspecifiek', 'rug, achterste schouder', 'Trekken met het eigen lichaam; moeilijker met de voeten hoger.', 'lichaam als een plank; borst naar de stang; schouderbladen samen', 'halterstang in rack', '', 'nee', '', 'nee'],
+    ['pushup', 'Push-up', 'compound', 'gesloten', 'aspecifiek', 'borst, triceps, romp', 'Duwen met het eigen lichaam.', 'lichaam als een plank; borst tot net boven de grond', '', '', 'nee', '', 'nee'],
+    ['squat', 'Squat (halterstang)', 'compound', 'gesloten', 'aspecifiek', 'benen, bilspieren, romp', 'Beenkracht voor de start en de duw van de voetsteun.', 'knieën in de richting van de tenen; rug neutraal; heup tot kniehoogte', 'halterstang, rack', 2.5, 'ja', 'goblet-squat', 'nee'],
+    ['goblet-squat', 'Goblet squat (kettlebell)', 'compound', 'gesloten', 'aspecifiek', 'benen, bilspieren, romp', 'Squat met het gewicht voor de borst; leert een rechte romp.', 'ellebogen tussen de knieën; borst omhoog; hielen op de grond', 'kettlebell of dumbbell', 2, 'nee', '', 'nee'],
+    ['rdl', 'Romanian deadlift', 'compound', 'gesloten', 'aspecifiek', 'hamstrings, bilspieren, onderrug', 'Heupscharnier: sterke achterketen beschermt de onderrug.', 'rug neutraal; heup naar achter; stang dicht langs de benen', 'halterstang', 2.5, 'nee', 'kb-rdl', 'nee'],
+    ['kb-rdl', 'Romanian deadlift (kettlebell)', 'compound', 'gesloten', 'aspecifiek', 'hamstrings, bilspieren', 'Lichtere variant van de Romanian deadlift.', 'rug neutraal; heup naar achter', 'kettlebell', 2, 'nee', '', 'nee'],
+    ['landmine', 'Landmine-rotatie (stang in hoek)', 'compound', 'open', 'semi', 'romp, schouders, heupen', 'Rotatiekracht vanuit de heupen, zoals de rompdraai in de slag.', 'draai vanuit de heupen; armen lang; romp stevig', 'halterstang, hoek', 2.5, 'nee', 'pallof-press', 'nee'],
+    ['pallof-press', 'Pallof press (elastiek)', 'core', 'open', 'semi', 'romp (anti-rotatie)', 'Romp stil houden tegen een draaiende kracht in.', 'heupen en schouders recht vooruit; armen langzaam strekken', 'elastiek', '', 'nee', '', 'nee'],
+    ['krachtbal-muur', 'Medicijnbal rotatieworp tegen de muur', 'compound', 'open', 'semi (explosief)', 'romp, heupen, schouders', 'Explosieve rotatie, zoals de inzet van de slag.', 'draai vanuit de heup; snel loslaten; per zijde', 'medicijnbal', '', 'nee', '', 'nee'],
+    ['prehab', 'Externe rotatie + face pull (elastiek)', 'isolatie', 'open', 'aspecifiek (prehab)', 'rotatorcuff, achterste schouder', 'Kleine schouderspieren sterk houden; standaard in elke krachtsessie.', 'elleboog tegen de zij; traag terug; geen pijn', 'elastiek', '', 'nee', '', 'nee'],
+    ['dead-bug', 'Dead bug', 'core', '', 'aspecifiek', 'diepe buikspieren', 'Romp stabiel terwijl armen en benen bewegen.', 'onderrug tegen de grond; uitademen bij het strekken', '', '', 'nee', '', 'nee'],
+    ['zijplank', 'Zijplank', 'core', '', 'aspecifiek', 'schuine buikspieren, heup', 'Zijwaartse stabiliteit van de romp.', 'lichaam in één lijn; heup hoog', '', '', 'nee', '', 'nee'],
+    ['glute-bridge', 'Glute bridge', 'compound', 'gesloten', 'aspecifiek', 'bilspieren, hamstrings', 'Heupstrekking: kracht voor de beenduw in de boot.', 'duw door de hielen; heup tot een rechte lijn; billen aanspannen', '', '', 'nee', '', 'nee'],
+    ['step-up', 'Step-up', 'compound', 'gesloten', 'aspecifiek', 'benen, bilspieren', 'Beenkracht per been; snel omhoog voor snelkracht.', 'hele voet op de bank; knie boven de voet; niet afzetten met het onderste been', 'bank of box', '', 'nee', '', 'nee'],
+    ['elastiek-rij', 'Roeien met elastiek', 'compound', 'open', 'semi', 'rug, achterste schouder', 'Trekbeweging met elastiek, ook explosief.', 'schouderbladen eerst; ellebogen langs het lichaam', 'elastiek', '', 'nee', '', 'nee'],
+    ['shoulder-tap', 'Shoulder tap (plank)', 'core', 'gesloten', 'aspecifiek', 'romp, schouders', 'Romp stil houden terwijl één hand loskomt.', 'heupen niet laten draaien; voeten breed', '', '', 'nee', '', 'nee'],
+    ['seated-band-twist', 'Zittende rotatie met elastiek', 'core', 'open', 'semi', 'romp (rotatie)', 'Rompdraai in zithouding, zoals in de kajak.', 'zitbeenderen vast; draai vanuit de borstwervels', 'elastiek', '', 'nee', '', 'nee'],
+    ['erg-techniek', 'Kajakergometer: techniek rustig', 'specifiek', '', 'specifiek', 'hele lichaam', 'Rustig varen met het techniekpunt van de dag; partner filmt (eigen gsm, niet delen, wissen).', 'focuspunt van de dag; lange haal; rompdraai', 'kajakergometer', '', 'nee', '', 'nee'],
+    ['erg-kracht', 'Kajakergometer: krachtslagen (hoge weerstand)', 'specifiek', '', 'specifiek', 'hele lichaam', 'Korte, krachtige slagen met hoge weerstand; techniek blijft.', 'zelfde slag als rustig; kracht uit de rompdraai en de beenduw', 'kajakergometer', '', 'nee', '', 'nee'],
+    ['erg-start', 'Kajakergometer: start uit stilstand', 'specifiek', '', 'specifiek', 'hele lichaam', 'Explosieve eerste slagen, zoals de wedstrijdstart.', 'korte, snelle eerste slagen; daarna verlengen', 'kajakergometer', '', 'nee', '', 'nee']];
+  var MAX_OEF = 24;
+
+  /* ---------- hulp ---------- */
+  function str(v) { return v === null || v === undefined ? '' : String(v); }
+  function num(v) { if (v === '' || v === null || v === undefined) return null; var n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; }
+  function kort(v, n) { return str(v).replace(/[\r\n\t]+/g, ' ').replace(/[<>]/g, '').trim().slice(0, n); }
+  function rijenNaarObj(kol, rijen) { return (rijen || []).map(function (r) { var o = {}; kol.forEach(function (k, i) { o[k] = Array.isArray(r) ? r[i] : r[k]; }); return o; }); }
+  function modaliteiten(tab) {
+    var t = tab && tab.length ? rijenNaarObj(MOD_KOL, tab) : rijenNaarObj(MOD_KOL, MOD_STD), uit = {};
+    t.forEach(function (r) { var s = str(r.soort).trim().toLowerCase(); if (SOORTEN.indexOf(s) >= 0) uit[s] = r; });
+    rijenNaarObj(MOD_KOL, MOD_STD).forEach(function (r) { if (!uit[r.soort]) uit[r.soort] = r; });
+    return uit;
+  }
+  function oefeningen(tab) {
+    var t = tab && tab.length ? rijenNaarObj(OEF_KOL, tab) : rijenNaarObj(OEF_KOL, OEF_STD), uit = {};
+    t.forEach(function (r) { var id = str(r.id).trim(); if (id) uit[id] = r; });
+    return uit;
+  }
+  function soortVanFase(fase, groep) {
+    var f = str(fase).toLowerCase(), b = str(groep).toUpperCase() !== 'A';
+    if (/basis\s*1/.test(f)) return 'basiskracht';
+    if (/basis\s*2/.test(f)) return 'hypertrofie';
+    if (/basis\s*3/.test(f)) return b ? 'hypertrofie' : 'maximale kracht';   /* B/C: nooit maximale kracht (plan §5) */
+    if (/specifiek|p-\d/.test(f)) return 'explosieve kracht';
+    if (/taper|piek|wedstrijd/.test(f)) return 'explosieve kracht';
+    return 'basiskracht';   /* Overgang, Uitloop, Kerst */
+  }
+  function onderhoud(fase) { return /taper|piek|wedstrijd/i.test(str(fase)); }
+
+  /* ---------- normaliseren (server + planner): harde fouten = Error, de rest = waarschuwingen ---------- */
+  function normaliseer(inv, oefTab) {
+    if (inv === '' || inv === null || inv === undefined) return null;
+    var o = typeof inv === 'string' ? JSON.parse(inv) : inv; if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('Krachtsessie: ongeldig formaat.');
+    var soort = str(o.soort).trim().toLowerCase(); if (SOORTEN.indexOf(soort) < 0) throw new Error('Krachtsessie: onbekende soort kracht.');
+    var vorm = str(o.vorm || 'sequentieel').trim().toLowerCase(); if (VORMEN.indexOf(vorm) < 0) throw new Error('Krachtsessie: vorm moet sequentieel, alternerend of circuit zijn.');
+    var uit = { soort: soort, vorm: vorm, rondes: Math.max(1, Math.min(10, Math.round(num(o.rondes) || 1))) };
+    var duur = num(o.duur_min); if (duur === null || duur < 5 || duur > 240) throw new Error('Krachtsessie: duur tussen 5 en 240 minuten.');
+    var rpe = num(o.rpe_verwacht); if (rpe === null || rpe < 1 || rpe > 10) throw new Error('Krachtsessie: verwachte RPE tussen 1 en 10.');
+    uit.duur_min = Math.round(duur); uit.rpe_verwacht = Math.round(rpe * 2) / 2;
+    if (str(o.opwarming).trim()) uit.opwarming = kort(o.opwarming, 300);
+    if (str(o.plan).trim()) { if (!/^[a-z0-9-]{2,40}$/.test(str(o.plan).trim())) throw new Error('Krachtsessie: ongeldig plan.'); uit.plan = str(o.plan).trim(); }
+    if (o.vrijwillig === true || o.vrijwillig === 'ja') uit.vrijwillig = true;
+    if (vorm === 'circuit') {
+      var sm = num(o.station_min); if (sm === null || sm < 1 || sm > 30) throw new Error('Krachtsessie: minuten per station tussen 1 en 30.'); uit.station_min = sm;
+      if (o.beurtrol && typeof o.beurtrol === 'object') {
+        var bs = Math.round(num(o.beurtrol.station) || 0), bm = num(o.beurtrol.min_per_sporter);
+        if (bs >= 1 && bs <= 10 && bm !== null && bm > 0 && bm <= 30) uit.beurtrol = { station: bs, min_per_sporter: bm };
+      }
+    }
+    var oef = oefeningen(oefTab), lijst = Array.isArray(o.oefeningen) ? o.oefeningen : [];
+    if (!lijst.length) throw new Error('Krachtsessie: minstens één oefening.');
+    if (lijst.length > MAX_OEF) throw new Error('Krachtsessie: te veel oefeningen (max. ' + MAX_OEF + ').');
+    uit.oefeningen = lijst.map(function (x, i) {
+      var id = str(x && x.oef).trim(); if (!oef[id]) throw new Error('Krachtsessie: onbekende oefening "' + kort(id, 40) + '" (rij ' + (i + 1) + ').');
+      var r = { oef: id, sets: Math.max(1, Math.min(10, Math.round(num(x.sets) || 1))), herh: kort(x.herh, 20) };
+      if (vorm === 'circuit') { var st = Math.round(num(x.station) || 0); if (st < 1 || st > 10) throw new Error('Krachtsessie: station 1–10 (rij ' + (i + 1) + ').'); r.station = st; }
+      if (x.int && str(x.int.soort)) {
+        var is = str(x.int.soort).trim(); if (INT.indexOf(is) < 0) throw new Error('Krachtsessie: onbekende intensiteit (rij ' + (i + 1) + ').');
+        var iw = num(x.int.waarde); if (is !== 'lichaam' && (iw === null || iw < 0 || iw > 400)) throw new Error('Krachtsessie: waarde intensiteit ontbreekt (rij ' + (i + 1) + ').');
+        if (is === '%1RM' && iw > 100) throw new Error('Krachtsessie: %1RM max. 100 (rij ' + (i + 1) + ').');
+        if ((is === 'RPE' || is === 'RIR') && iw > 10) throw new Error('Krachtsessie: ' + is + ' max. 10 (rij ' + (i + 1) + ').');
+        r.int = is === 'lichaam' ? { soort: 'lichaam' } : { soort: is, waarde: iw };
+      }
+      if (str(x.rir).trim()) r.rir = kort(x.rir, 8);
+      if (str(x.tempo).trim()) r.tempo = kort(x.tempo, 12);
+      var rs = num(x.rust_s); if (rs !== null) { if (rs < 0 || rs > 900) throw new Error('Krachtsessie: rust 0–900 s (rij ' + (i + 1) + ').'); r.rust_s = Math.round(rs); }
+      if (str(x.opm).trim()) r.opm = kort(x.opm, 120);
+      return r;
+    });
+    if (JSON.stringify(uit).length > 8000) throw new Error('Krachtsessie te groot.');
+    return uit;
+  }
+  /* waarschuwingen (geen blokkade): buiten de cursusvork, maximale kracht bij B/C, %1RM > 85 (jeugdregel H5b) */
+  function waarschuwingen(kj, groep, modTab) {
+    if (!kj) return [];
+    var m = modaliteiten(modTab)[kj.soort], w = [], g = str(groep).toUpperCase();
+    if (kj.soort === 'maximale kracht' && g && g !== 'A') w.push('Maximale kracht is niet bedoeld voor groep ' + g + ' (plan §5).');
+    (kj.oefeningen || []).forEach(function (x, i) {
+      if (!x.int || x.int.soort !== '%1RM' || !m) return;
+      if ((x.int.waarde < Number(m.vork_min) || x.int.waarde > Number(m.vork_max)) && x.int.waarde !== Number(m.club)) w.push('Rij ' + (i + 1) + ': ' + x.int.waarde + ' %1RM valt buiten de vork ' + m.vork_min + '–' + m.vork_max + ' % (' + kj.soort + ').');
+      if (x.int.waarde > 85) w.push('Rij ' + (i + 1) + ': > 85 %1RM – niet voor sporters < 18 j of < 1 jaar krachtervaring (jeugdregel).');
+    });
+    if (kj.vorm === 'circuit' && kj.station_min) {
+      var st = {}; (kj.oefeningen || []).forEach(function (x) { if (x.station) st[x.station] = true; });
+      var n = Object.keys(st).length, tot = n * kj.station_min * (kj.rondes || 1);
+      if (tot > kj.duur_min) w.push('Circuit: ' + n + ' stations × ' + kj.station_min + "' = " + tot + "' – langer dan de sessie (" + kj.duur_min + "').");
+    }
+    return w;
+  }
+  function rpe(kj) { var o = kj; if (typeof o === 'string') { try { o = o ? JSON.parse(o) : null; } catch (e) { o = null; } } return o && num(o.rpe_verwacht) !== null ? num(o.rpe_verwacht) : null; }
+  function lees(kj) { if (!kj) return null; if (typeof kj !== 'string') return kj; try { return JSON.parse(kj); } catch (e) { return null; } }
+
+  /* ---------- tekst ---------- */
+  function intTekst(x) { if (!x.int) return ''; if (x.int.soort === 'lichaam') return 'lichaamsgewicht'; if (x.int.soort === '%1RM') return x.int.waarde + ' %1RM'; if (x.int.soort === 'kg') return x.int.waarde + ' kg'; return x.int.soort + ' ' + x.int.waarde; }
+  function regel(x, oefTab) {
+    var o = oefeningen(oefTab)[x.oef] || {}, d = [];
+    d.push(x.sets + ' × ' + (x.herh || '?')); var it = intTekst(x); if (it) d.push(it); if (x.rir) d.push('RIR ' + x.rir); if (x.tempo) d.push('tempo ' + x.tempo); if (x.rust_s != null) d.push('rust ' + x.rust_s + ' s');
+    return (x.station ? 'St. ' + x.station + ' · ' : '') + (o.naam || x.oef) + ': ' + d.join(' · ') + (x.opm ? ' (' + x.opm + ')' : '');
+  }
+  function kop(kj) {
+    if (!kj) return '';
+    var t = 'Kracht · ' + kj.soort + ' · ' + kj.vorm;
+    if (kj.vorm === 'circuit') { var st = {}; (kj.oefeningen || []).forEach(function (x) { if (x.station) st[x.station] = true; }); t += ' ' + Object.keys(st).length + ' stations × ' + kj.station_min + "'"; }
+    if (kj.rondes > 1) t += ' × ' + kj.rondes + ' rondes';
+    if (kj.beurtrol) t += ' · beurtrol station ' + kj.beurtrol.station + ' (' + kj.beurtrol.min_per_sporter + "' per sporter)";
+    return t + ' · ' + kj.duur_min + "' · RPE " + kj.rpe_verwacht + (kj.vrijwillig ? ' · vrijwillig' : '');
+  }
+  function tekst(kj, oefTab) { kj = lees(kj); if (!kj) return ''; return kop(kj) + (kj.opwarming ? ' | Opwarming: ' + kj.opwarming : '') + ' | ' + kj.oefeningen.map(function (x) { return regel(x, oefTab); }).join(' | '); }
+  function regels(kj, oefTab) { kj = lees(kj); if (!kj) return []; return kj.oefeningen.map(function (x) { return regel(x, oefTab); }); }
+  /* uittreksel voor het trainersportaal / de afdruk: namen + techniekpunten (enkel de gebruikte oefeningen) */
+  function uittreksel(kj, oefTab) {
+    kj = lees(kj); if (!kj) return null; var oef = oefeningen(oefTab), gebruikt = {};
+    kj.oefeningen.forEach(function (x) { gebruikt[x.oef] = true; });
+    return { kop: kop(kj), opwarming: kj.opwarming || '', plan: kj.plan || '', regels: regels(kj, oefTab),
+      oef: Object.keys(gebruikt).map(function (id) { var o = oef[id] || {}; return { id: id, naam: str(o.naam || id), tp: str(o.techniekpunten), alt: str(o.jeugd_alt) }; }) };
+  }
+
+  /* ---------- sjablonen (generator) ---------- */
+  var OPW_ERGO = "10' samen: armcirkels, open book, YTW, externe rotatie met elastiek, dead bug";
+  function o_(oef, station, sets, herh, int, extra) { var x = { oef: oef, sets: sets, herh: herh }; if (station) x.station = station; if (int) x.int = int; for (var k in (extra || {})) x[k] = extra[k]; return x; }
+  var LICH = { soort: 'lichaam' };
+  /* E1 (21/12): ergo-sessie 'Kracht & techniek' – 5 stations in duo's × 8' (2 × 3' actief + 2' wissel/feedback) = 40' + 2' marge; 1 ergo = station 1 (beurtrol, trainer 2) */
+  function ergo(fase) {
+    var spec = /specifiek|p-\d|taper|piek|wedstrijd|uitloop/i.test(str(fase));
+    var basis = { soort: spec ? 'snelkracht' : 'basiskracht', vorm: 'circuit', rondes: 1, duur_min: 60, rpe_verwacht: spec ? 5 : 4, opwarming: OPW_ERGO,
+      plan: spec ? 'ergo-houding-specifiek-snelkra' : 'ergo-houding-basis-kracht-tech', station_min: 8, beurtrol: { station: 1, min_per_sporter: 3 } };
+    basis.oefeningen = spec ? [
+      o_('erg-techniek', 1, 1, "1'", { soort: 'RPE', waarde: 3 }), o_('erg-start', 1, 3, '10 s', { soort: 'RPE', waarde: 9 }, { rust_s: 20, opm: 'daarna 30 s racetempo' }),
+      o_('krachtbal-muur', 2, 3, '6/zijde', LICH, { tempo: 'max' }), o_('pallof-press', 2, 2, '8/zijde', LICH),
+      o_('omgekeerd-roeien', 3, 3, '6', LICH, { rir: '3', tempo: 'max', opm: 'snel omhoog' }), o_('elastiek-rij', 3, 2, '10', LICH, { tempo: 'max' }),
+      o_('shoulder-tap', 4, 2, '20 s', LICH), o_('zijplank', 4, 2, '20 s/zijde', LICH),
+      o_('step-up', 5, 3, '6/been', LICH, { tempo: 'max', opm: 'snel omhoog' }), o_('glute-bridge', 5, 2, '10', LICH)] : [
+      o_('erg-techniek', 1, 1, "1'30", { soort: 'RPE', waarde: 3 }), o_('erg-kracht', 1, 3, '10 s', { soort: 'RPE', waarde: 8 }, { rust_s: 20, opm: 'hoge weerstand' }),
+      o_('pallof-press', 2, 3, '10/zijde', LICH), o_('seated-band-twist', 2, 2, '10/zijde', LICH),
+      o_('omgekeerd-roeien', 3, 3, '8-10', LICH, { rir: '2-3' }), o_('elastiek-rij', 3, 2, '12', LICH),
+      o_('zijplank', 4, 2, '20 s/zijde', LICH), o_('dead-bug', 4, 2, '8', LICH),
+      o_('goblet-squat', 5, 3, '10', { soort: 'RIR', waarde: 3 }), o_('glute-bridge', 5, 2, '12', LICH)];
+    return basis;
+  }
+  /* F1 (21/12): fitness-voorstel (vrijwillig, eigen initiatief) – soort volgens de fase (plan §5), voorinvulling uit de standaardtabel.
+     Groep B: −1 set en %1RM aan de onderkant van de vork, nooit maximale kracht. Prehab standaard. */
+  function fitness(fase, groep, modTab) {
+    var soort = soortVanFase(fase, groep), m = modaliteiten(modTab)[soort], b = str(groep).toUpperCase() !== 'A', oh = onderhoud(fase);
+    var sets = Math.max(1, Number(m.sets) - (b ? 1 : 0) - (oh ? 1 : 0)), pct = b ? Number(m.vork_min) : Number(m.club), herh = str(m.herh), rir = str(m.rir), tempo = str(m.tempo), rust = Number(m.rust_s);
+    var zwaar = { soort: '%1RM', waarde: pct }, ex = { rir: rir, tempo: tempo, rust_s: rust };
+    var lijst = [o_('prehab', 0, 2, '12', LICH)];
+    if (soort === 'explosieve kracht') lijst.push(o_('krachtbal-muur', 0, sets, '6/zijde', LICH, { tempo: 'max', rust_s: 90 }));
+    lijst.push(o_('bankdrukken', 0, sets, herh, zwaar, ex), o_('bench-pull', 0, sets, herh, zwaar, ex));
+    lijst.push(soort === 'basiskracht' ? o_('goblet-squat', 0, sets, herh, { soort: 'RIR', waarde: 3 }, { tempo: tempo, rust_s: rust }) : o_('squat', 0, sets, herh, zwaar, ex));
+    lijst.push(o_('optrekken', 0, sets, soort === 'basiskracht' ? 'max -2' : herh, soort === 'basiskracht' ? LICH : { soort: 'RIR', waarde: 2 }, { rust_s: rust }));
+    if (!oh) lijst.push(o_(b ? 'kb-rdl' : 'rdl', 0, Math.max(1, sets - 1), herh, b ? { soort: 'RIR', waarde: 3 } : zwaar, ex), o_('landmine', 0, 2, '8/zijde', { soort: 'RIR', waarde: 3 }));
+    lijst.push(o_('zijplank', 0, 2, '30 s/zijde', LICH), o_('dead-bug', 0, 2, '10', LICH));
+    return { soort: soort, vorm: 'alternerend', rondes: 1, duur_min: oh ? 45 : 60, rpe_verwacht: oh ? Math.max(3, Number(m.rpe) - 1) : Number(m.rpe), vrijwillig: true,
+      opwarming: "10' fietsen of roeien + schouders (armcirkels, YTW); oplopende opwarmingssets voor de eerste oefening", oefeningen: lijst };
+  }
+
+  /* ---------- regels K1 en K2 ----------
+     sessies: [{ groep, datum, dagdeel, doel, kj (object|null), lt, lm, vrij }] van één week (zonder opwarming).
+     K1 (Schumann 2022): explosieve kracht/snelkracht op dezelfde dag NA (of zonder volgorde naast) een intensieve watersessie → "kracht eerst of op een andere dag".
+     K2 (21/12): fase Basis 1–3: kracht minstens 2× per week; Kracht zaal (ook vrijwillig) telt 1, Kracht & techniek (ergo) 0,5. */
+  var INTENSIEF = ['VO2max', 'Over-under', 'Snelheid', 'Racetempo', 'Wedstrijdvoorbereiding', 'Test', 'Wedstrijd'];
+  function ddVal(d) { return d === 'VM' ? 1 : d === 'NM' ? 2 : 0; }
+  function k1(sessies) {
+    var uit = [];
+    (sessies || []).forEach(function (k) {
+      if (!k.kj || k.kj.vrijwillig || k.vrij || (k.kj.soort !== 'explosieve kracht' && k.kj.soort !== 'snelkracht')) return;   /* vrijwillig: dag kiest de sporter */
+      (sessies || []).forEach(function (w) {
+        if (w === k || w.groep !== k.groep || w.datum !== k.datum || INTENSIEF.indexOf(w.doel) < 0 || w.kj) return;
+        var vk = ddVal(k.dagdeel), vw = ddVal(w.dagdeel);
+        if (vk && vw && vk < vw) return;   /* kracht eerst: oké */
+        uit.push({ id: 'K1', ernst: 'laag', groep: k.groep, datum: k.datum, tekst: 'Groep ' + k.groep + ', ' + k.datum.slice(8, 10) + '/' + k.datum.slice(5, 7) + ': ' + k.kj.soort + (vk && vw && vk === vw ? ' en ' : ' na ') + w.doel + ' op dezelfde dag – kracht eerst of op een andere dag (Schumann 2022).' });
+      });
+    });
+    return uit;
+  }
+  function krachtTelling(sessies, groep) {
+    var n = 0, vrij = 0;
+    (sessies || []).forEach(function (s) {
+      if (s.groep !== groep) return;
+      var lt = str(s.lt).toLowerCase(), d = str(s.doel);
+      if (lt === 'kracht zaal' && (num(s.lm) || 0) > 0) { n += 1; if (s.vrij) vrij++; }
+      else if (lt === 'ergo & houding' || d === 'Kracht & techniek') n += 0.5;
+      else if (d === 'Kracht' && s.kj) n += 1;
+    });
+    return { n: n, vrij: vrij };
+  }
+  function k2(sessies, fase, groepen) {
+    if (!/basis\s*[123]/i.test(str(fase))) return [];
+    var uit = [];
+    (groepen || ['A', 'B']).forEach(function (g) {
+      var t = krachtTelling(sessies, g); if (t.n >= 2) return;
+      uit.push({ id: 'K2', ernst: 'laag', groep: g, tekst: 'Groep ' + g + ': kracht ' + String(t.n).replace('.', ',') + '× deze week' + (t.vrij ? ' (waarvan ' + t.vrij + ' vrijwillig)' : '') + ' – richtwaarde fase ' + fase + ': minstens 2× (ergo-sessie telt 0,5).' });
+    });
+    return uit;
+  }
+
+  return { VERSIE: VERSIE, SOORTEN: SOORTEN, VORMEN: VORMEN, INT: INT, MOD_KOL: MOD_KOL, MOD_STD: MOD_STD, OEF_KOL: OEF_KOL, OEF_STD: OEF_STD,
+    modaliteiten: modaliteiten, oefeningen: oefeningen, soortVanFase: soortVanFase, normaliseer: normaliseer, waarschuwingen: waarschuwingen, rpe: rpe, lees: lees,
+    kop: kop, tekst: tekst, regels: regels, uittreksel: uittreksel, ergo: ergo, fitness: fitness, k1: k1, k2: k2, krachtTelling: krachtTelling };
+})();
+
+
 </script>
 <script>
 "use strict";
@@ -464,6 +720,8 @@ const PAGINA_WIE = "";   /* KKYKC-app */
 const PAGINA_START = (function () { var q = new URLSearchParams(location.search), g = function (k, re) { var v = q.get(k) || ""; return re.test(v) ? v : ""; };   /* KKYKC-app: zoals plannerStart_ */
   var t = [g("jaar", /^\d{4}$/), g("week", /^\d{1,2}$/), g("groep", /^[ABC]$/), g("sessie", /^[A-Za-z0-9_-]{1,60}$/)]; return t.length === 4 ? { jaar: Number(t[0]) || null, week: Number(t[1]) || null, groep: t[2], sessie: t[3] } : {}; })();
 const EV_STD = {
+  K1:{ernst:"laag", oms:"Explosieve kracht/snelkracht na een intensieve watersessie op dezelfde dag (H5a)"},
+  K2:{ernst:"laag", oms:"Kracht minstens 2× per week in Basis 1–3; ergo-sessie telt 0,5 (H5a)"},
   S3:{ernst:"middel", oms:"Landminuten zonder landtype of zonder inhoud"},
   S5:{ernst:"middel", oms:"Werk en rust in dezelfde zone binnen een set"},
   Z1:{ernst:"middel", waarde:45, oms:"T4-blok langer dan de grens (seconden)"},
@@ -527,7 +785,7 @@ function bereken(s, lijst){
   else if (water === 0 && lm === 0 && L.geen.some(w => laag === w || laag.indexOf(w) === 0)) telt = false;
   if (water > 0) cat = "water"; else if (lm > 0) cat = "land"; else if (L.water.some(w => laag.indexOf(w) >= 0)) cat = "water"; else cat = "overig";
   const km = water > 0 ? RK.km(z, I.snelheid) : null;
-  const p = { z: z, lm: lm, lt: lt, inh: inhVol, ext: extra, duur: water + lm, cat: cat };
+  const p = { z: z, lm: lm, lt: lt, inh: inhVol, ext: extra, duur: water + lm, cat: cat, krpe: KR.rpe(s.kracht_json) };   /* H5a: krachtsessie = RPE × duur */
   const tss = telt ? RK.tss(p, I.tss) : 0, rpe = telt ? RK.rpeVerwacht(p, I.tss) : null;
   const doel = s.groep === "C" ? RK.doelAuto({ keuze: s.doel_keuze || "", inh: inhVol, groep: "C" }) : RK.doelAuto({ keuze: s.doel_keuze || "", inh: inhVol, z: zr, lm: lm, lt: lt, groep: s.groep }, I.drempels);
   return { z: z, zr: zr, inh: inhVol, duur: telt ? water + lm : 0, km: telt ? km : null, tss: tss, rpe: rpe, doel: telt ? doel : "", cat: cat, telt: telt, water: water, lm: lm, sets: x };
@@ -573,7 +831,7 @@ async function laad(jaar, week, volledig){
   $("#hoofd").innerHTML = '<div class="leeg">Week laden…</div>';
   try {
     const d = await gs("getPlannerData", jaar || null, week || null, volledig ? "" : "zonderBib");
-    if (d.bib) S.bib = d.bib; if (d.sjablonen) S.sjablonen = d.sjablonen; if (d.heeft_bib != null) S.heeftBib = d.heeft_bib; if (d.jp) S.jp = d.jp;
+    if (d.bib) S.bib = d.bib; if (d.kracht) S.kracht = d.kracht; if (d.sjablonen) S.sjablonen = d.sjablonen; if (d.heeft_bib != null) S.heeftBib = d.heeft_bib; if (d.jp) S.jp = d.jp;
     S.view = "week"; document.body.classList.remove("jaarmodus"); $("#jaarknop").setAttribute("aria-pressed", "false");
     S.d = d; S.inst = d.inst; S.jaar = d.jaar; S.week = d.week;
     $("#wie").textContent = d.wie + (PAGINA_WIE && PAGINA_WIE !== d.wie && PAGINA_WIE.indexOf("__") !== 0 ? " (pagina geladen als " + PAGINA_WIE + ")" : "");
@@ -716,7 +974,7 @@ async function openVoorstel(n){
 function kaartHtml(s){
   const b = bereken(s), z = b.z, tot = z.slice(1).reduce((a, c) => a + c, 0), hoogste = tot ? z.slice(1).reduce((m, v, i) => v > 0 ? i + 1 : m, 1) : 1;
   const kl = s.groep === "C" ? "var(--line)" : (b.cat === "land" ? "var(--info)" : ZKLEUR[hoogste]);
-  const tekst = b.inh || s.inhoud_extra || (b.lm ? b.lm + "' " + s.land_type : "");
+  const kjK = KR.lees(s.kracht_json), tekst = (b.inh || s.inhoud_extra || (b.lm ? b.lm + "' " + s.land_type : "")) + (kjK ? " · " + KR.kop(kjK) : "");   /* H5a */
   const flex = s.venster_van ? `<span class="pil p-info" title="flexibel ${esc(ddmm(s.venster_van))}–${esc(ddmm(s.venster_tot || s.venster_van))}">⇄ ${esc(ddmm(s.venster_van))}–${esc(ddmm(s.venster_tot || s.venster_van))}</span> ` : "";
   return `<div class="kaart ${s.status === "concept" ? "concept" : ""} ${b.telt ? "" : "telt-niet"}" style="border-left-color:${kl}" data-id="${esc(s.id)}" tabindex="0" role="button" aria-label="Sessie bewerken">
     ${doelChip(b.doel)} ${s.status === "concept" ? '<span class="pil p-warn">concept</span>' : ""} ${genConcept(s) ? '<span class="pil p-info" title="Voorstel van de generator (nog niet aangepast)">⚙ voorstel</span>' : ""} ${flex}
@@ -764,6 +1022,10 @@ function evalueer(lijst){
     if (act("B5")) zDagen.forEach(x => { if (zDagen.has(isoDn(dnIso(x) - 1))) add("B5", `Groep ${g}: twee zware dagen na elkaar (${ddmm(isoDn(dnIso(x) - 1))} en ${ddmm(x)}).`); });
     if (act("B4")) t.items.filter(it => zwaar(it) && it.b.doel !== "Test" && it.b.doel !== "Wedstrijd" && evDag.has(isoDn(dnIso(it.s.datum) + 1))).forEach(it => add("B4", `Groep ${g}: zware training (${it.b.doel || "TSS " + fmt(it.b.tss,0)}) op ${ddmm(it.s.datum)}, de dag vóór een test of wedstrijd.`, null, it.s.id));
   });
+  /* H5a: K1 (explosief na intensief water, zelfde dag) en K2 (≥ 2× kracht in Basis 1–3; ergo 0,5; vrijwillig telt mee) */
+  const kl = lijst.filter(s => s.categorie !== "opwarming" && s.groep !== "C").map(s => { const b = bereken(s, lijst); return { groep: s.groep, datum: s.datum, dagdeel: s.dagdeel || "", doel: b.doel, lt: s.land_type || "", lm: b.lm, vrij: s.flex_doelgroep === "vrijwillig", kj: KR.lees(s.kracht_json) }; });
+  if (act("K1")) KR.k1(kl).forEach(m => add("K1", m.tekst, null));
+  const wk2 = weekRij(); if (act("K2") && wk2) KR.k2(kl, wk2.fase_analyse || wk2.fase, ["A","B"]).forEach(m => add("K2", m.tekst, null));
   if (act("B6") && tots.A && tots.B && tots.A.tss > 0 && tots.B.tss > 0){ const r = tots.B.tss / tots.A.tss * 100; if (r < (Number(evRegel("B6").waarde) || 55) || r > 85) add("B6", `TSS B / TSS A = ${fmt(r,0)} % (bereik 55–85 %).`); }
   return F;
 }
@@ -771,7 +1033,7 @@ function evalHtml(){
   const F = evalueer(), ord = { hoog:0, middel:1, laag:2, info:3 };
   F.sort((a, b) => (ord[a.ernst] ?? 4) - (ord[b.ernst] ?? 4));
   const pil = e => e === "hoog" ? "p-bad" : e === "middel" ? "p-warn" : e === "info" ? "p-info" : "p-grijs";
-  return `<div class="eval"><h3>Evaluatie van deze week (${F.length})</h3>${F.length ? "<ul>" + F.map(f => `<li><span class="pil ${pil(f.ernst)}">${esc(f.id)} · ${esc(f.ernst)}</span> ${esc(f.tekst)}</li>`).join("") + "</ul>" : '<div class="klein">Geen opmerkingen voor de regels S3, S5, Z1, Z3, B1, B3–B6 en de setbouwer.</div>'}
+  return `<div class="eval"><h3>Evaluatie van deze week (${F.length})</h3>${F.length ? "<ul>" + F.map(f => `<li><span class="pil ${pil(f.ernst)}">${esc(f.id)} · ${esc(f.ernst)}</span> ${esc(f.tekst)}</li>`).join("") + "</ul>" : '<div class="klein">Geen opmerkingen voor de regels S3, S5, Z1, Z3, B1, B3–B6, K1, K2 en de setbouwer.</div>'}
     <div class="klein" style="margin-top:6px">Z3 gebruikt het maximum T3+ uit de richtwaarden van de fase. Doel-TSS, zoneverdeling per fase en doelen per fase: zie Jaarplan. Concepten tellen hier mee.</div></div>`;
 }
 
@@ -822,6 +1084,94 @@ function leesSets(root){
   });
   return sets;
 }
+/* ---------------- H5a: krachteditor (kracht_json) ---------------- */
+function krOefTab(){ return S.kracht && S.kracht.oef && S.kracht.oef.length ? S.kracht.oef : null; }
+function krModTab(){ return S.kracht && S.kracht.mod && S.kracht.mod.length ? S.kracht.mod : null; }
+function krOefOpt(v){ const O = KR.oefeningen(krOefTab()); return Object.keys(O).sort((a, b) => String(O[a].naam).localeCompare(String(O[b].naam))).map(id => `<option value="${esc(id)}" ${id === v ? "selected" : ""}>${esc(O[id].naam || id)}</option>`).join(""); }
+function krRijHtml(x, circ){
+  x = x || { sets: 3, herh: "" }; const it = x.int || {};
+  return `<div class="kr-rij" data-kr>
+    <select data-k="oef" aria-label="Oefening">${krOefOpt(x.oef)}</select>
+    <input data-k="station" type="number" min="1" max="10" value="${x.station || ""}" ${circ ? "" : "disabled"} aria-label="Station" title="Station (enkel circuit)">
+    <input data-k="sets" type="number" min="1" max="10" value="${x.sets || ""}" aria-label="Sets">
+    <input data-k="herh" type="text" maxlength="20" value="${esc(x.herh || "")}" aria-label="Herhalingen" placeholder="8-12">
+    <select data-k="isoort" aria-label="Intensiteit">${["", ...KR.INT].map(v => `<option ${v === (it.soort || "") ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <input data-k="iwaarde" type="number" step="0.5" min="0" max="400" value="${it.waarde != null ? it.waarde : ""}" aria-label="Waarde intensiteit">
+    <input data-k="rir" type="text" maxlength="8" value="${esc(x.rir || "")}" aria-label="RIR" placeholder="RIR">
+    <input data-k="tempo" type="text" maxlength="12" value="${esc(x.tempo || "")}" aria-label="Tempo" placeholder="2-0-3">
+    <input data-k="rust" type="number" min="0" max="900" value="${x.rust_s != null ? x.rust_s : ""}" aria-label="Rust (s)" placeholder="s">
+    <input data-k="opm" type="text" maxlength="120" value="${esc(x.opm || "")}" aria-label="Opmerking">
+    <button class="btn rand klein" data-krweg title="Oefening weg" aria-label="Oefening weg">×</button></div>`;
+}
+function krBodyHtml(kj){
+  kj = kj || { soort: "basiskracht", vorm: "alternerend", rondes: 1, duur_min: 60, rpe_verwacht: 4, oefeningen: [] };
+  const circ = kj.vorm === "circuit", br = kj.beurtrol || {};
+  return `<div class="r4"><div><label>Soort kracht</label><select id="kr-soort">${KR.SOORTEN.map(v => `<option ${v === kj.soort ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <div><label>Vorm</label><select id="kr-vorm">${KR.VORMEN.map(v => `<option ${v === kj.vorm ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <div><label>Duur (min)</label><input type="number" id="kr-duur" min="5" max="240" value="${kj.duur_min}"></div>
+      <div><label>Verwachte RPE</label><input type="number" id="kr-rpe" min="1" max="10" step="0.5" value="${kj.rpe_verwacht}"></div></div>
+    <div class="r4"><div><label>Rondes</label><input type="number" id="kr-rondes" min="1" max="10" value="${kj.rondes || 1}"></div>
+      <div><label>Min. per station</label><input type="number" id="kr-stmin" min="1" max="30" value="${kj.station_min || ""}" ${circ ? "" : "disabled"}></div>
+      <div><label>Beurtrol: station / min. per sporter</label><div class="r2"><input type="number" id="kr-brst" min="1" max="10" value="${br.station || ""}" ${circ ? "" : "disabled"} aria-label="Beurtrol station"><input type="number" id="kr-brmin" min="0.5" max="30" step="0.5" value="${br.min_per_sporter || ""}" ${circ ? "" : "disabled"} aria-label="Minuten per sporter"></div></div>
+      <div><label>Plan trainersportaal</label><input type="text" id="kr-plan" maxlength="40" value="${esc(kj.plan || "")}" placeholder="id (optioneel)"></div></div>
+    <label>Opwarming</label><input type="text" id="kr-opw" maxlength="300" value="${esc(kj.opwarming || "")}">
+    <label style="font-weight:normal"><input type="checkbox" id="kr-vrij" ${kj.vrijwillig ? "checked" : ""}> vrijwillig voorstel (fitness op eigen initiatief)</label>
+    <div class="kr-rij kr-kop"><span>Oefening</span><span>St.</span><span>Sets</span><span>Herh.</span><span>Intensiteit</span><span>Waarde</span><span>RIR</span><span>Tempo</span><span>Rust s</span><span>Opmerking</span><span></span></div>
+    <div id="kr-rijen">${(kj.oefeningen || []).map(x => krRijHtml(x, circ)).join("")}</div>
+    <div class="bar"><button class="btn rand klein" id="kr-bij">+ oefening</button></div>`;
+}
+function krachtBlokHtml(s){
+  const kj = KR.lees(s.kracht_json);
+  return `<details class="kr-blok" ${kj ? "open" : ""}><summary style="cursor:pointer"><b>Krachtsessie</b> <span class="klein">(oefeningen, sets, intensiteit – H5a)</span></summary>
+    <label style="font-weight:normal"><input type="checkbox" id="kr-aan" ${kj ? "checked" : ""}> deze sessie is een krachtsessie (TSS = duur × verwachte RPE)</label>
+    <div class="bar"><span class="klein">Sjabloon:</span><button class="btn rand klein" data-krsj="ergo-b">Ergo Basis</button><button class="btn rand klein" data-krsj="ergo-s">Ergo Specifiek</button><button class="btn rand klein" data-krsj="fit">Fitness (fase)</button></div>
+    <div id="kr-body" ${kj ? "" : "hidden"}>${krBodyHtml(kj)}</div></details>`;
+}
+function krLees(o){
+  const q = x => o.querySelector(x); if (!q("#kr-aan") || !q("#kr-aan").checked) return null;
+  const v = x => q(x) ? q(x).value : "", vorm = v("#kr-vorm");
+  const kj = { soort: v("#kr-soort"), vorm: vorm, rondes: Number(v("#kr-rondes")) || 1, duur_min: Number(v("#kr-duur")), rpe_verwacht: Number(v("#kr-rpe")), oefeningen: [] };
+  if (v("#kr-opw").trim()) kj.opwarming = v("#kr-opw").trim(); if (v("#kr-plan").trim()) kj.plan = v("#kr-plan").trim(); if (q("#kr-vrij").checked) kj.vrijwillig = true;
+  if (v("#kr-stmin") !== "") kj.station_min = Number(v("#kr-stmin"));   /* ook bij een andere vorm onthouden (normaliseer laat ze dan weg) */
+  if (Number(v("#kr-brst")) && Number(v("#kr-brmin"))) kj.beurtrol = { station: Number(v("#kr-brst")), min_per_sporter: Number(v("#kr-brmin")) };
+  o.querySelectorAll("[data-kr]").forEach(r => { const g = k => r.querySelector(`[data-k="${k}"]`).value;
+    const x = { oef: g("oef"), sets: Number(g("sets")) || 1, herh: g("herh").trim() };
+    if (g("station") !== "") x.station = Number(g("station")) || 0;   /* ook bij een andere vorm bewaren: terug naar circuit = stations blijven */
+    if (g("isoort")) x.int = g("isoort") === "lichaam" ? { soort: "lichaam" } : { soort: g("isoort"), waarde: g("iwaarde") === "" ? null : Number(g("iwaarde")) };
+    if (g("rir").trim()) x.rir = g("rir").trim(); if (g("tempo").trim()) x.tempo = g("tempo").trim(); if (g("rust") !== "") x.rust_s = Number(g("rust")); if (g("opm").trim()) x.opm = g("opm").trim();
+    kj.oefeningen.push(x); });
+  return kj;
+}
+function krPreview(n){
+  const kj = KR.lees(n.kracht_json); if (!kj) return "";
+  let fout = "", w = []; try { const k2 = KR.normaliseer(kj, krOefTab()); w = KR.waarschuwingen(k2, n.groep, krModTab()); } catch (e) { fout = e.message; }
+  return `<div class="klein" style="margin-top:4px"><b>${esc(KR.kop(kj))}</b></div>${fout ? `<div class="melding fout" style="margin:6px 0 0">${esc(fout)}</div>` : ""}${w.length ? `<div class="melding" style="margin:6px 0 0">${w.map(esc).join("<br>")}</div>` : ""}`;
+}
+function krEvents(o, s, preview){
+  const q = x => o.querySelector(x);
+  const zet = kj => { q("#kr-body").innerHTML = krBodyHtml(kj); q("#kr-body").hidden = false; q("#kr-aan").checked = true; preview(); };
+  o.addEventListener("click", e => {
+    const t = e.target;
+    if (t.dataset.krsj){ e.preventDefault(); const w = weekRij(), f = w ? (w.fase_analyse || w.fase) : "";
+      const g = q("#e-groep") ? q("#e-groep").value : s.groep;
+      zet(t.dataset.krsj === "fit" ? KR.fitness(f, g, krModTab()) : KR.ergo(t.dataset.krsj === "ergo-s" ? "Specifiek" : "Basis 1"));
+      if (q("#e-lt") && !q("#e-lt").value) q("#e-lt").value = t.dataset.krsj === "fit" ? "Kracht zaal" : "Ergo & houding";
+      if (t.dataset.krsj === "fit" && q("#e-vdg")){ const d = datums(); q("#e-vvan").value = d[0]; q("#e-vtot").value = d[6]; q("#e-vdg").value = "vrijwillig"; }
+      preview(); }
+    if (t.id === "kr-bij"){ e.preventDefault(); const circ = q("#kr-vorm").value === "circuit"; q("#kr-rijen").insertAdjacentHTML("beforeend", krRijHtml(null, circ)); preview(); }
+    if (t.dataset.krweg != null){ e.preventDefault(); t.closest("[data-kr]").remove(); preview(); }
+  });
+  o.addEventListener("change", e => {
+    const t = e.target;
+    if (t.id === "kr-aan"){ q("#kr-body").hidden = !t.checked; preview(); }
+    if (t.id === "kr-vorm"){ const kj = krLees(o) || {}; kj.vorm = t.value; if (t.value === "circuit" && !kj.station_min) kj.station_min = 8; zet(kj); }
+    if (t.id === "kr-soort"){   /* voorinvulling uit de standaardtabel (Basisinstellingen): RPE en de rijen met %1RM */
+      const m = KR.modaliteiten(krModTab())[t.value]; if (!m) return; q("#kr-rpe").value = m.rpe;
+      o.querySelectorAll("[data-kr]").forEach(r => { const g = k => r.querySelector(`[data-k="${k}"]`);
+        if (g("isoort").value === "%1RM"){ g("iwaarde").value = m.club; g("herh").value = m.herh; g("sets").value = m.sets; g("rir").value = m.rir; g("tempo").value = m.tempo; g("rust").value = m.rust_s; } });
+      preview(); }
+  });
+}
 function openEditor(s0, opties){
   opties = opties || {};
   const s = JSON.parse(JSON.stringify(s0)), nieuw = !s.id, ow = s.categorie === "opwarming", d = datums();
@@ -855,6 +1205,7 @@ function openEditor(s0, opties){
       <div><label>Tot</label><select id="e-vtot"><option value=""></option>${d.map(x => `<option ${x === s.venster_tot ? "selected" : ""}>${x}</option>`).join("")}</select></div>
       <div><label>Doelgroep</label><select id="e-vdg"><option value="alle" ${["volwassenen","vrijwillig"].indexOf(s.flex_doelgroep) < 0 ? "selected" : ""}>alle</option><option value="volwassenen" ${s.flex_doelgroep === "volwassenen" ? "selected" : ""}>volwassenen</option><option value="vrijwillig" ${s.flex_doelgroep === "vrijwillig" ? "selected" : ""}>vrijwillig (telt niet mee)</option></select></div></div>
       <div class="klein">Water-flex enkel voor volwassenen (beslissing 4). De koppeling met het logboek volgt in F4; tot dan telt de sessie op de gekozen dag.</div></details>`}`}
+    ${ow || C ? "" : krachtBlokHtml(s)}
     </fieldset>
     <div class="prev" id="e-prev" aria-live="polite"></div>
     <div class="fout" id="e-fout"></div>
@@ -882,6 +1233,7 @@ function openEditor(s0, opties){
     if (!ow && n.groep !== "C"){ n.opwarming = q("#e-opw") && q("#e-opw").checked ? "ja" : ""; n.land_min = t("#e-lm") === "" ? "" : Number(t("#e-lm")); n.land_type = t("#e-lt");
       n.venster_van = t("#e-vvan"); n.venster_tot = t("#e-vtot") || (n.venster_van ? n.venster_van : ""); n.flex_doelgroep = n.venster_van ? t("#e-vdg") : ""; }
     if (!ow){ n.doel_keuze = t("#e-doel"); n.waarom_nu = t("#e-waarom"); }
+    if (!ow && n.groep !== "C" && q("#kr-aan")){ const kx = krLees(o); n.kracht_json = kx ? JSON.stringify(kx) : ""; if (kx){ n.land_min = kx.duur_min; if (!n.land_type) n.land_type = "Kracht zaal"; } }
     if (n.venster_van && n.venster_tot && n.venster_tot < n.venster_van){ const v = n.venster_van; n.venster_van = n.venster_tot; n.venster_tot = v; }
     return n;
   };
@@ -897,6 +1249,7 @@ function openEditor(s0, opties){
         ${n.groep !== "C" ? `<div class="klein">${ZONES.map((zn, i) => zn + " " + fmt(b.z[i], 1)).join(" · ")}</div>
         <div>duur <b>${uurMin(b.duur)}</b> · km <b>${fmt(b.km, 2)}</b> · TSS <b>${fmt(b.tss, 1)}</b> · verwachte RPE <b>${fmt(b.rpe, 1)}</b> ${zoneBalk(b.z)}</div>` : ""}
         ${w.length ? `<div class="melding" style="margin:6px 0 0">${w.map(esc).join("<br>")}</div>` : ""}
+        ${krPreview(n)}
         ${F.length ? `<div class="melding" style="margin:6px 0 0">${F.map(f => esc(f.id + ": " + f.tekst)).join("<br>")}</div>` : ""}`;
     }
     q("#e-prev").innerHTML = h;
@@ -904,6 +1257,7 @@ function openEditor(s0, opties){
   tekenSets(); preview();
   o.addEventListener("input", () => preview());
   o.addEventListener("change", e => { if (e.target.id === "e-groep"){ const C2 = e.target.value === "C"; q("#e-water").hidden = C2; } preview(); });
+  krEvents(o, s, preview);
   o.addEventListener("click", e => {
     const t = e.target, el = t.closest(".set");
     if (t.dataset.setact && el){ sets = leesSets(q("#e-sets")); const k = Number(el.dataset.set);
@@ -931,6 +1285,7 @@ function openEditor(s0, opties){
   if (q("#e-ok")) q("#e-ok").onclick = async () => {
     const n = verzamel(); q("#e-fout").textContent = "";
     if (!ow && n.groep !== "C" && !n.sets_json && !n.inhoud_extra && !(Number(n.land_min) > 0)) { q("#e-fout").textContent = "De sessie is leeg."; return; }
+    if (n.kracht_json){ try { KR.normaliseer(n.kracht_json, krOefTab()); } catch (er) { q("#e-fout").textContent = er.message; return; } }
     q("#e-ok").disabled = true; q("#e-ok").textContent = "Bewaren…";
     try { const r = await gs("plannerBewaarMeer", [n]); naWijziging(r.sessies); sluit(); toast(n.status === "concept" ? "Bewaard als concept." : "Bewaard."); }
     catch (er) { q("#e-fout").textContent = er.message; q("#e-ok").disabled = false; q("#e-ok").textContent = "Opslaan"; if (er.conflict) q("#e-fout").textContent += " (je wijziging is niet bewaard; sluit en herlaad)"; }
@@ -1124,7 +1479,7 @@ function afdrukken(groepen, opm, extra){
       ${let_.length ? `<div class="let">Let op: ${let_.map(esc).join(" · ")}</div>` : ""}
       ${owS ? `<div class="sub"><b>Opwarming:</b> ${esc(owTekst(owS))}</div>` : ""}
       <table><thead><tr><th style="width:13%">Dag</th><th style="width:7%">Dagdeel</th><th>Inhoud</th><th style="width:15%">Doel</th></tr></thead><tbody>
-      ${ss.length ? "" : `<tr><td colspan="4">Geen sessies gepland.</td></tr>`}${ss.map(x => `<tr><td>${DAGL[(dnIso(x.s.datum) - dnIso(d[0]))]} ${ddmm(x.s.datum)}</td><td>${esc(x.s.dagdeel)}</td><td>${esc(x.b.inh)}${x.s.status === "concept" ? " <i>(concept)</i>" : ""}${x.s.venster_van ? " <i>(flexibel " + ddmm(x.s.venster_van) + "–" + ddmm(x.s.venster_tot || x.s.venster_van) + ")</i>" : ""}${x.b.duur && g !== "C" ? ` <span style="color:#555">(${uurMin(x.b.duur)})</span>` : ""}</td><td>${doelChip(x.b.doel)}</td></tr>`).join("")}
+      ${ss.length ? "" : `<tr><td colspan="4">Geen sessies gepland.</td></tr>`}${ss.map(x => `<tr><td>${DAGL[(dnIso(x.s.datum) - dnIso(d[0]))]} ${ddmm(x.s.datum)}</td><td>${esc(x.s.dagdeel)}</td><td>${esc(x.b.inh)}${KR.lees(x.s.kracht_json) ? `<div style="font-size:11px;margin-top:2px"><b>${esc(KR.kop(KR.lees(x.s.kracht_json)))}</b>${KR.lees(x.s.kracht_json).opwarming ? "<br>Opwarming: " + esc(KR.lees(x.s.kracht_json).opwarming) : ""}<br>${KR.regels(x.s.kracht_json, krOefTab()).map(esc).join("<br>")}</div>` : ""}${x.s.status === "concept" ? " <i>(concept)</i>" : ""}${x.s.venster_van ? " <i>(flexibel " + ddmm(x.s.venster_van) + "–" + ddmm(x.s.venster_tot || x.s.venster_van) + ")</i>" : ""}${x.b.duur && g !== "C" ? ` <span style="color:#555">(${uurMin(x.b.duur)})</span>` : ""}</td><td>${doelChip(x.b.doel)}</td></tr>`).join("")}
       </tbody></table>
       <div class="leg">${Array.from(doelen).map(n => `<div>${doelChip(n)} ${esc(((S.inst.doelen || {})[n] || {}).wat || "")}</div>`).join("")}</div></div>`;
   });

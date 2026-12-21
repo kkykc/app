@@ -566,7 +566,7 @@ function planTss(p){
     const r = (t.zone_rpe[z] ?? 3) + ((t.rem_zones||[]).includes(z) ? rem : 0);
     tss += (p.z?.[i]||0)/60 * tssUur(r);
   });
-  if (p.lm) tss += p.lm/60 * tssUur(t.land_rpe[p.lt] ?? t.land_rpe.Overig ?? 3);
+  if (p.lm) tss += p.lm/60 * tssUur(p.krpe ?? t.land_rpe[p.lt] ?? t.land_rpe.Overig ?? 3);   /* H5a */
   return tss;
 }
 function soortRpe(soort, cat){

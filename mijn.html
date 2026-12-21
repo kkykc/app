@@ -177,7 +177,7 @@ function planTss(p){
     var r = (t.zone_rpe[z] != null ? t.zone_rpe[z] : 3) + ((t.rem_zones || []).indexOf(z) >= 0 ? rem : 0);
     tss += ((p.z && p.z[i]) || 0) / 60 * tssUur(r);
   });
-  if (p.lm) tss += p.lm / 60 * tssUur(t.land_rpe[p.lt] != null ? t.land_rpe[p.lt] : (t.land_rpe.Overig != null ? t.land_rpe.Overig : 3));
+  if (p.lm) tss += p.lm / 60 * tssUur(p.krpe != null ? p.krpe : t.land_rpe[p.lt] != null ? t.land_rpe[p.lt] : (t.land_rpe.Overig != null ? t.land_rpe.Overig : 3));   /* H5a: krachtsessie */
   return tss;
 }
 function soortRpe(soort, c){
@@ -618,7 +618,7 @@ function jaarBeeld(){
   if (!D || !D.pj || !D.pj.length) return null;
   var vand = dnr(D.vandaag), maandag = function(n){ return n - wdag(n); };
   var pl = D.pj.map(function(q){
-    var p = {d: q.d, dn: dnr(q.d), dd: q.dd || '', cat: q.cat || 'overig', z: q.z || [], lm: q.lm || 0, lt: q.lt || '', duur: q.duur || 0, km: q.km, s: q.s || '', inh: q.rem ? 'met rem' : '', vv: q.vv || '', vt: q.vt || '', fx: q.fx || ''};
+    var p = {d: q.d, dn: dnr(q.d), dd: q.dd || '', cat: q.cat || 'overig', z: q.z || [], lm: q.lm || 0, lt: q.lt || '', duur: q.duur || 0, km: q.km, s: q.s || '', inh: q.rem ? 'met rem' : '', vv: q.vv || '', vt: q.vt || '', fx: q.fx || '', krpe: q.krpe != null ? q.krpe : null};
     p.tss = p.fx === 'vrijwillig' ? 0 : (p.z.some(function(v){ return v; }) || p.lm) ? planTss(p) : 0;   /* 21/12: vrijwillig telt niet mee */
     p.rpeExp = p.duur > 0 && p.cat !== 'overig' ? rpeVanTssUur(p.tss / (p.duur / 60)) : null;
     return p; });
