@@ -96,6 +96,12 @@ details.ex{border-color:var(--ln)}
 .mt-home-grid .mt-kaart{margin:0}
 .mt-kaart h2{font-size:12.5px;font-weight:bold;color:var(--mu);border:0;margin:0 0 4px;padding:0;text-transform:uppercase;letter-spacing:.03em}
 .mt-kaart .dag{border:0;background:transparent;padding:0;margin:0}
+/* 23/12/2026: detail zoals de film – aanklikbare kaart, zonebalk, krachtblok */
+.dag.klik{cursor:pointer}.det-k{display:block;margin:6px 0 0 auto;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--ln);background:transparent;color:var(--or);font:inherit;font-weight:bold;cursor:pointer}
+.zbar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:8px 0 4px;background:var(--grijs)}.zbar span{display:block;height:100%}
+i.zb{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;vertical-align:0}
+.kr-t{border-collapse:collapse;margin:6px 0;width:100%}.kr-t td{padding:3px 6px 3px 0;border-top:1px solid var(--ln);vertical-align:top;font-size:14px}.kr-t tr:first-child td{border-top:0}
+a.mt-invul-det{margin-top:10px;width:100%;justify-content:center;box-sizing:border-box}
 /* V1 + V4 (23/12/2026) */
 .mt-kaart[data-blok=invullen]{border-left:4px solid var(--warn)}
 .mt-invul-l{list-style:none;margin:0;padding:0}.mt-invul-l li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--ln)}
@@ -373,6 +379,7 @@ function kalDetail(k){
     h += '<div class="mu" style="margin-top:6px">Verwachte RPE = de RPE die past bij de geplande belasting per uur. ΔRPE vanaf ±' + fmt(T().delta_rpe, 1) + ' = duidelijk zwaarder of lichter dan gepland. 100 TSS = 1 uur op drempel.</div>';
   } else if (p){
     h += planBlok(p, false);
+    if (!tlN(p) && p.d <= D.vandaag && D.form_url) h += '<a class="knop mt-invul mt-invul-det" href="' + esc(typeof mtFormLink === 'function' ? mtFormLink(p) : D.form_url) + '" target="_blank" rel="noopener">Training invullen</a>';   /* 23/12: zoals de film */
     h += tlN(p) ? '<div class="blok mu">Deze training ging niet door. Ze telt niet mee als gemist. Trainde je die dag toch, dan staat je invoer bij de extra trainingen.</div>' : p.st.c === 'c-niet' ? '<div class="blok mu">Niets ingevuld voor deze training. Toch getraind? Vul ze nog in via het formulier; daarna zie je hier de vergelijking met het plan.</div>'
                              : '<div class="blok mu">Na het invullen zie je hier de vergelijking met het plan (duur, afstand, belasting en RPE).</div>';
   } else {
@@ -387,8 +394,8 @@ function kalDetail(k){
 }
 /* geplande inhoud + zoneminuten; zonder invoer enkel het plan zelf (duur/afstand), geen verwachte belasting of RPE */
 /* v3: opwarming (uit het schema) en gekoppeld plan (bibliotheek trainersportaal) */
-function extraBlok(p){
-  var h = '', zn = R().zones || [];
+function extraBlok(p, open){
+  var h = krBlok(p, open), zn = R().zones || [];
   if (p.ow){ var m = (p.ow.z || []).reduce(function(a, b){ return a + (b || 0); }, 0);
     h += '<details class="ex"><summary>🔥 Opwarming' + (m ? ' · ' + fmt(m, 0) + ' min' : '') + '</summary><div class="inh">' + esc(p.ow.inh || 'Zie de opwarming van deze week.') + '</div>' +
       '<div class="mu">' + (p.ow.z || []).map(function(v, i){ return v ? esc(zn[i] || '') + ' ' + fmt(v, 0) + "'" : ''; }).filter(Boolean).join(' · ') + (m ? ' (zit al in de minuten van deze training)' : '') + '</div></details>'; }
@@ -403,10 +410,11 @@ function extraBlok(p){
   return h;
 }
 function planBlok(p, ingevuld){
-  var h = '<div class="blok"><b>Geplande inhoud</b><div class="inh">' + esc(leesbaar(p.inh) || '–') + (extraTekst(p) ? '\n' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p);
+  var h = '<div class="blok"><b>Geplande inhoud</b><div class="inh">' + esc(leesbaar(p.inh) || '–') + (extraTekst(p) ? '\n' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p, true);
   if (!ingevuld && (p.duur || p.km)) h += '<div class="mu">± ' + (p.duur ? Math.round(p.duur) + ' min' : '') + (p.duur && p.km ? ' · ' : '') + (p.km ? '± ' + fmt(p.km, 1) + ' km' : '') + '</div>';
   var zn = R().zones || [];
-  if (p.z && p.z.some(function(v){ return v; }) && zn.length)
+  if (!ingevuld) h += zoneBalk(p);   /* 23/12: zoals de film; de tabel blijft bij de vergelijking gepland ↔ uitgevoerd */
+  else if (p.z && p.z.some(function(v){ return v; }) && zn.length)
     h += '<div class="scroll"><table class="kd-z"><thead><tr>' + zn.map(function(z){ return '<th>' + esc(z) + '</th>'; }).join('') + '<th>Totaal</th></tr></thead><tbody><tr>' +
       zn.map(function(z, i){ return '<td>' + (p.z[i] ? fmt(p.z[i], 0) + "'" : '–') + '</td>'; }).join('') + '<td><b>' + fmt(p.z.reduce(function(a, b){ return a + (b || 0); }, 0), 0) + "'</b></td></tr></tbody></table></div>";
   if (p.lm) h += '<div class="mu">Land: ' + fmt(p.lm, 0) + ' min ' + esc(p.lt || '') + '</div>';
@@ -420,10 +428,40 @@ function flexRegel(p, lang){
   if (!f && !v) return '';
   return '<div class="mu vrw-r">' + (f ? (dnr(p.vt) >= dnr(D.vandaag) ? (lang ? 'Deze week, kies zelf de dag' : 'Kies zelf de dag') : 'Flex-venster') + ' (' + KFLEX.dagNaam(p.vv) + '–' + KFLEX.dagNaam(p.vt) + ')' : '') + (f && v ? ' · ' : '') + (v ? 'niet gedaan? Geen probleem.' + (lang ? ' Wel gedaan? Vul het in: het telt mee voor je fitheid.' : '') : '') + '</div>';
 }
-function dagKaart(p, i){
-  return '<div class="dag"><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + vrijPil(p) + '</b>' + chip(i) + tlPil(p) + flexRegel(p) +
+function dagKaart(p, i){   /* 23/12: hele kaart aanklikbaar (zoals de film) + knop Details */
+  return '<div class="dag klik" data-pi="' + i + '"><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + vrijPil(p) + '</b>' + chip(i) + tlPil(p) + flexRegel(p) +
     '<div class="inh">' + esc(leesbaar(p.inh)) + (extraTekst(p) ? '<br>' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p) +
-    (p.duur ? '<div class="mu">± ' + Math.round(p.duur) + ' min' + (p.km ? ' · ± ' + String(Math.round(p.km * 10) / 10).replace('.', ',') + ' km' : '') + '</div>' : '') + '</div>';
+    (p.duur ? '<div class="mu">± ' + Math.round(p.duur) + ' min' + (p.km ? ' · ± ' + String(Math.round(p.km * 10) / 10).replace('.', ',') + ' km' : '') + '</div>' : '') +
+    '<button type="button" class="det-k" onclick="kalDetailP(' + i + ')">Details ›</button></div>';
+}
+/* 23/12: detail van een geplande training uit de lijst of de home (zelfde venster als in de kalender) */
+function kalDetailP(i){
+  var p = D.plan[i]; if (!p) return;
+  if (!p.st){ try { koppel(); } catch (e) {} }
+  if (!p.st) p.st = {c: 'c-gepland', t: 'gepland'};
+  kalDetail(KAL.push({p: p}) - 1);
+}
+document.addEventListener('click', function(e){
+  var c = e.target && e.target.closest ? e.target.closest('.dag.klik') : null;
+  if (!c || e.target.closest('a,button,summary,details,input,select,label')) return;
+  kalDetailP(Number(c.getAttribute('data-pi')));
+});
+/* 23/12: zonebalk zoals in de film (kleuren zoals de planner) + "T0 20' · T1 5' · …" */
+var ZK = ['#B9B2AA', '#7FB77E', '#E3C14B', '#E8893A', '#D2483C', '#8E2A6B'];
+function zoneBalk(p){
+  var zn = R().zones || [], z = p.z || [], tot = z.reduce(function(a, b){ return a + (b || 0); }, 0); if (!tot || !zn.length) return '';
+  var delen = z.map(function(v, i){ return v >= 0.5 ? [v, i] : null; }).filter(Boolean); if (!delen.length) return '';   /* < 30 s: niet tonen ("T3 0'") */
+  return '<div class="zbar" role="img" aria-label="Tijd per zone">' + delen.map(function(x){ return '<span style="width:' + (x[0] / tot * 100).toFixed(1) + '%;background:' + ZK[Math.min(x[1], ZK.length - 1)] + '"></span>'; }).join('') + '</div>' +
+    '<div class="mu">' + delen.map(function(x){ return '<i class="zb" style="background:' + ZK[Math.min(x[1], ZK.length - 1)] + '"></i>' + esc(zn[x[1]] || '') + ' ' + fmt(x[0], 0) + "'"; }).join(' · ') + '</div>';
+}
+/* 23/12: krachtsessie (oefeningen, sets/herhalingen, techniekpunten) zoals de film en het trainersportaal – plan-object p.kr van de server */
+function krBlok(p, open){
+  var k = p.kr; if (!k) return '';
+  var tp = (k.oef || []).filter(function(o){ return o.tp; }).map(function(o){ return '<li><b style="display:inline">' + esc(o.naam) + '</b>: ' + esc(o.tp) + (o.alt ? ' <span class="mu">(jeugd/alternatief: ' + esc(o.alt) + ')</span>' : '') + '</li>'; }).join('');
+  return '<details class="ex"' + (open ? ' open' : '') + '><summary>🏋 ' + esc(k.kop) + '</summary>' + (k.opwarming ? '<div class="mu">Opwarming: ' + esc(k.opwarming) + '</div>' : '') +
+    '<table class="kr-t"><tbody>' + (k.regels || []).map(function(r){ var j = String(r).indexOf(': ');
+      return '<tr><td><b>' + esc(j > 0 ? r.slice(0, j) : r) + '</b></td><td>' + esc(j > 0 ? r.slice(j + 2) : '') + '</td></tr>'; }).join('') + '</tbody></table>' +
+    (tp ? '<details><summary class="mu">Techniekpunten</summary><ul>' + tp + '</ul></details>' : '') + '</details>';
 }
 function lijst(){
   var h = '<h2>Komende 2 weken</h2>', vand = D.vandaag, n = 0;

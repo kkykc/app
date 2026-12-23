@@ -2087,5 +2087,32 @@ function plannerMeer(){
     document.addEventListener("keydown", function(e){ if (e.key === "Escape") document.querySelectorAll("details.pl-meer[open]").forEach(function(x){ x.open = false; }); });
   }
 }
+
+/* 23/12/2026: vinkje "vrijwillig voorstel" (krachtblok, #kr-vrij) en Doelgroep "vrijwillig" (flex-venster, #e-vdg) aan elkaar gekoppeld.
+   Enkel Doelgroep "vrijwillig" + een venster geeft in de app het label "vrijwillig", haalt de sessie uit de geplande week-TSS en telt ze nooit als gemist;
+   het vinkje alleen deed dat niet. Zonder venster bewaart de editor geen doelgroep → bij "vrijwillig" wordt een leeg venster ma–zo van de week ingevuld. */
+function plannerVrijVenster(){
+  var vv = document.getElementById("e-vvan"), vt = document.getElementById("e-vtot"); if (!vv || !vt) return;
+  var d = datums(); if (!vv.value) vv.value = d[0]; if (!vt.value) vt.value = d[6];
+  var det = vv.closest("details"); if (det) det.open = true;
+}
+function plannerVrijMeld(el){
+  if (!el || el.dataset.vrijMeld) return; el.dataset.vrijMeld = "1";
+  var m = document.createElement("div"); m.className = "klein"; m.style.cssText = "margin-top:4px;color:var(--or-ink,#9A4700)";
+  m.textContent = "Vrijwillig: de sporter kiest zelf de dag binnen het venster, ziet het label \u201cvrijwillig\u201d en de sessie telt niet mee in de geplande TSS en nooit als gemist.";
+  el.parentNode.appendChild(m);
+}
+document.addEventListener("change", function(e){
+  var t = e.target; if (!t || !t.id) return;
+  var vdg = document.getElementById("e-vdg"), kr = document.getElementById("kr-vrij");
+  if (t.id === "kr-vrij" && vdg){
+    if (t.checked){ vdg.value = "vrijwillig"; plannerVrijVenster(); plannerVrijMeld(vdg); }
+    else if (vdg.value === "vrijwillig") vdg.value = "alle";
+    vdg.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (t.id === "e-vdg"){
+    if (t.value === "vrijwillig"){ plannerVrijVenster(); plannerVrijMeld(t); }
+    if (kr && kr.checked !== (t.value === "vrijwillig")){ kr.checked = t.value === "vrijwillig"; kr.dispatchEvent(new Event("input", { bubbles: true })); }
+  }
+});
 </script>
 </body></html>
