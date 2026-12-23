@@ -283,14 +283,16 @@
           '.kkykc-tegels{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin:12px 0}' +
           '.kkykc-tegel{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:10px 12px;border-radius:10px;border:1px solid var(--ln,#d0c4b6);border-left:4px solid var(--or,#c96008);background:var(--kaart,#fffbf6);color:inherit;text-decoration:none}' +
           '.kkykc-tegel b{font-size:15px}.kkykc-tegel span{font-size:13px;color:var(--mu,#6e6257);margin-top:2px}.kkykc-tegel:focus-visible,.kkykc-sub-terug:focus-visible{outline:3px solid var(--or,#c96008);outline-offset:2px}' +
-          '@media (max-width:480px){.kkykc-tegels{grid-template-columns:1fr 1fr}}' +
+          '.kkykc-tegel.met-ic{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;align-content:center}.kkykc-tegel.met-ic>i{grid-row:1/3;font-style:normal;font-size:24px;line-height:1}' +
+          '.kkykc-tegel.met-ic>span{font-size:14px;font-weight:600;color:var(--fg,#2b2420)}' +
+          '@media (max-width:480px){.kkykc-tegels{grid-template-columns:1fr 1fr}.kkykc-tegel.met-ic{grid-template-columns:1fr;row-gap:2px}.kkykc-tegel.met-ic>i{grid-row:auto;font-size:20px}}' +
           '@media print{.kkykc-sub-terug,.kkykc-tegels,.kkykc-home-actie{display:none!important}}';
         document.head.appendChild(s);
       }
       return {
         start: function (o) {
           var eerste = !S;
-          S = { home: o.home, routes: o.routes || {}, toon: o.toon, open: o.open || function () { return false; }, huidig: '' };
+          S = { home: o.home, routes: o.routes || {}, toon: o.toon, open: o.open || function () { return false; }, iconen: o.iconen || null, huidig: '' };
           stijl(); if (!eerste) return teken(false);
           window.addEventListener('hashchange', function () { if (S.huidig === '' && lees()) { homeY = window.scrollY; S.stap = true; } else if (!lees()) { S.stap = false; wisHash(); } teken(true); });
           window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.huidig && !S.open()) KKYKC.sub.naar(''); }, true);   /* capture: vóór de pagina een dialoog sluit (Esc sluit dan enkel de dialoog) */
@@ -319,7 +321,8 @@
         kop: function (r) { return '<div class="kkykc-sub-kop"><button type="button" class="kkykc-sub-terug" onclick="KKYKC.sub.naar(\'\')">&larr; ' + esc(S.home) + '</button>' +
           '<h2 id="kkykcSubTitel" tabindex="-1">' + esc(S.routes[r] || '') + '</h2></div>'; },
         /* tegel op de home: titel + kerngetal of status (zonder te klikken al iets zien) */
-        tegel: function (r, kern) { return '<a class="kkykc-tegel" href="#' + esc(r) + '" data-sub="' + esc(r) + '"><b>' + esc(S.routes[r] || r) + '</b>' + (kern ? '<span>' + esc(kern) + '</span>' : '') + '</a>'; },
+        tegel: function (r, kern) { var ic = (S.iconen || {})[r];   /* V3 (23/12/2026): optioneel icoon per route (start({iconen})) */
+          return '<a class="kkykc-tegel' + (ic ? ' met-ic' : '') + '" href="#' + esc(r) + '" data-sub="' + esc(r) + '">' + (ic ? '<i aria-hidden="true">' + esc(ic) + '</i>' : '') + '<b>' + esc(S.routes[r] || r) + '</b>' + (kern ? '<span>' + esc(kern) + '</span>' : '') + '</a>'; },
         tegels: function (lijst) { return '<nav class="kkykc-tegels" aria-label="Meer">' + lijst.map(function (x) { return KKYKC.sub.tegel(x[0], x[1]); }).join('') + '</nav>'; }
       };
     })(),
@@ -429,3 +432,20 @@
     });
   }
 })();
+
+/* V11 (23/12/2026): laadkaarten (skeleton) – de bouw vervangt "Planning laden…" e.d. door .kkykc-skel. Licht en donker, zonder animatie bij 'minder beweging'. */
+(function () {
+  try {
+    if (document.getElementById('kkykcSkelStijl')) return;
+    var s = document.createElement('style'); s.id = 'kkykcSkelStijl';
+    s.textContent = '.kkykc-skel{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:14px 0;--sk-a:rgba(0,0,0,.06);--sk-b:rgba(0,0,0,.12)}' +
+      ':root[data-theme="dark"] .kkykc-skel{--sk-a:rgba(255,255,255,.06);--sk-b:rgba(255,255,255,.13)}' +
+      '@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .kkykc-skel{--sk-a:rgba(255,255,255,.06);--sk-b:rgba(255,255,255,.13)}}' +
+      '.kkykc-skel i{display:block;height:72px;border-radius:10px;background:linear-gradient(90deg,var(--sk-a) 25%,var(--sk-b) 37%,var(--sk-a) 63%);background-size:400% 100%;animation:kkykcSk 1.4s ease infinite}' +
+      '.kkykc-skel .sk1{grid-column:1/-1;height:48px}.kkykc-skel .sk3{grid-column:1/-1;height:140px}' +
+      '.kkykc-skel-t{grid-column:1/-1;text-align:center;font-size:13px;opacity:.7}' +
+      '@keyframes kkykcSk{0%{background-position:100% 50%}100%{background-position:0 50%}}@media (prefers-reduced-motion:reduce){.kkykc-skel i{animation:none}}';
+    (document.head || document.documentElement).appendChild(s);
+  } catch (e) {}
+})();
+

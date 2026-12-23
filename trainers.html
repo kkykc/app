@@ -21,11 +21,11 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.45}
 .band{background:var(--or);color:#fff}
-.band-in{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:12px 16px}
+.band-in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:12px 16px}
 .logo{height:48px;width:auto}
 .titel{flex:1;min-width:0}.eyebrow{color:var(--geel);font-weight:bold;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
 .titel h1{margin:2px 0;font-size:20px}.wie{font-size:12px;opacity:.9}
-.wrap{max-width:900px;margin:0 auto;padding:12px 16px 40px}
+.wrap{max-width:1240px;margin:0 auto;padding:12px 16px 40px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 12px}
 button,select,textarea,input{font:inherit;color:inherit}
 .btn{border:1px solid var(--or);background:var(--or);color:#fff;border-radius:8px;padding:9px 14px;cursor:pointer;min-height:40px}
@@ -83,7 +83,7 @@ button,select,textarea,input{font:inherit;color:inherit}
 .legende{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin:6px 0}
 .legende i{display:inline-block;width:16px;height:12px;vertical-align:middle;margin-right:5px;border-radius:2px;border:1px solid var(--line);border-left:4px solid var(--muted)}
 .kaart.st-tebev-k{border-left:5px solid var(--warn)}
-.hoofdtabs{max-width:900px;margin:0 auto;display:flex;gap:4px;padding:8px 16px 0;overflow-x:auto}
+.hoofdtabs{max-width:1240px;margin:0 auto;display:flex;gap:4px;padding:8px 16px 0;overflow-x:auto}
 .hoofdtabs button{border:0;border-bottom:3px solid transparent;background:transparent;padding:8px 12px;cursor:pointer;font-weight:bold;color:var(--muted);white-space:nowrap;font-size:14.5px}
 .hoofdtabs button[aria-pressed="true"]{color:var(--or-ink);border-bottom-color:var(--or)}
 .briefing{border:1px solid var(--line);border-left:5px solid var(--or);background:var(--panel);border-radius:0 8px 8px 0;padding:8px 12px;margin:4px 0 10px;font-size:13.5px;display:flex;flex-direction:column;gap:4px}
@@ -170,7 +170,7 @@ function themaWissel(){ var n=themaHuidig()==="dark"?"light":"dark";
     <div class="weergave" role="group" aria-label="Weergave"><button type="button" data-w="lijst">&#9776; Lijst</button><button type="button" data-w="kalender">&#128197; Kalender</button></div></div>
   <div id="briefing"></div>
   <div id="tebev"></div>
-  <main id="app"><div class="leeg">Planning laden…</div></main>
+  <main id="app"><div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Planning laden…</span></div></main>
   </section>
   <section id="v-bib" hidden></section><section id="v-team" hidden></section><section id="v-info" hidden></section>
   <footer>K.K.Y.K.C. — Trainersportaal — enkel voor trainers · geef geen medische gegevens of volledige namen van sporters in<br><a href="privacy.html" style="color:inherit">Privacy</a> · om sneller te openen bewaart de app een kopie op dit toestel, enkel voor jouw account (max. 7 dagen; Afmelden wist alles)</footer>
@@ -1099,7 +1099,7 @@ function appAfmelden(){
 function appLaad(){
   document.body.classList.remove("appuit");
   var k = document.getElementById("appAanmeld"); if (k) k.hidden = true;
-  $("#app").innerHTML = "<div class=\u0022leeg\u0022>Planning laden…</div>";
+  $("#app").innerHTML = "<div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Planning laden…</span></div>";
   start();
 }
 function appStart(){
@@ -1322,7 +1322,7 @@ function e2TebevL(){ var tb = teBevestigen(), l = []; e2G().forEach(function(g){
 function e2Kaart(id, titel, inhoud){ return "<section class='e2kaart' data-blok='" + id + "' aria-labelledby='e2k-" + id + "'><h2 id='e2k-" + id + "'>" + esc(titel) + "</h2>" + inhoud + "</section>"; }
 function e2Home(){
   var el = document.getElementById("v-home");
-  if (!S.meta){ el.innerHTML = "<div class='leeg'>Planning laden…</div>"; return; }
+  if (!S.meta){ el.innerHTML = "<div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Planning laden…</span></div>"; return; }
   e2Groepen();
   var g = e2G(), h = "";
   if (E2.geen && !E2.hoofd) h += "<div class='melding'>Je bent (nog) aan geen groep gekoppeld. Je ziet alle groepen; vraag een hoofdtrainer om je naam te kiezen in Toegangsbeheer.</div>";
@@ -1390,7 +1390,7 @@ function e2Toon(r){
   if (!r){ kop.innerHTML = ""; verberg(); B.tab = "home"; document.getElementById("v-home").hidden = false; e2Home(); return; }
   kop.innerHTML = KKYKC.sub.kop(r);
   if (r === "opmerkingen" || r === "notities"){ verberg(); B.tab = r; var s = document.getElementById(r === "opmerkingen" ? "v-opm" : "v-not"); s.hidden = false;
-    if (!S.meta){ s.innerHTML = "<div class='leeg'>Laden…</div>"; return; }
+    if (!S.meta){ s.innerHTML = "<div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Laden…</span></div>"; return; }
     e2Groepen(); if (r === "opmerkingen") e2Opm(); else e2Not(); return; }
   E2.bezig = true; try { e2ToonTabOud(r); } finally { E2.bezig = false; }
 }

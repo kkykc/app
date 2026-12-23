@@ -23,13 +23,13 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.4}
 .band{background:var(--or);color:#fff}
-.band-in{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 16px}
+.band-in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 16px}
 .logo{height:44px;width:auto}.titel{flex:1;min-width:0}
 .eyebrow{color:var(--geel);font-weight:bold;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
 .titel h1{margin:2px 0;font-size:20px}.wie{font-size:12px;opacity:.9}
 .band-in .tknop+.tknop{margin-left:-6px}
 .tknop{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12.5px}
-.wrap{max-width:1400px;margin:0 auto;padding:10px 16px 60px}
+.wrap{max-width:1240px;margin:0 auto;padding:10px 16px 60px}
 button,select,textarea,input{font:inherit;color:inherit}
 .btn{border:1px solid var(--or);background:var(--or);color:#fff;border-radius:8px;padding:8px 13px;cursor:pointer;min-height:38px}
 .btn.rand{background:transparent;color:var(--or-ink)}.btn:disabled{opacity:.45;cursor:not-allowed}
@@ -167,7 +167,7 @@ body.jaarmodus .alleenweek{display:none!important}
   </div>
   <div id="meldingen"></div>
   <div id="weekkop" class="alleenweek"></div>
-  <div class="indeling" id="indeling"><div id="hoofd"><div class="leeg">Planner laden…</div></div><aside id="bib" class="bib alleenweek" hidden></aside></div>
+  <div class="indeling" id="indeling"><div id="hoofd"><div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Planner laden…</span></div></div><aside id="bib" class="bib alleenweek" hidden></aside></div>
   <footer class="klein" style="margin-top:20px">K.K.Y.K.C. — Planner — enkel hoofdtrainers · geen sportergegevens in de planning · planning ouder dan 7 dagen is bevroren</footer>
 </div>
 <div id="print"></div>
@@ -828,7 +828,7 @@ function sjabloonSlots(){
 /* ---------------- laden ---------------- */
 async function laad(jaar, week, volledig){
   melding("");
-  $("#hoofd").innerHTML = '<div class="leeg">Week laden…</div>';
+  $("#hoofd").innerHTML = '<div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Week laden…</span></div>';
   try {
     const d = await gs("getPlannerData", jaar || null, week || null, volledig ? "" : "zonderBib");
     if (d.bib) S.bib = d.bib; if (d.kracht) S.kracht = d.kracht; if (d.sjablonen) S.sjablonen = d.sjablonen; if (d.heeft_bib != null) S.heeftBib = d.heeft_bib; if (d.jp) S.jp = d.jp;
@@ -883,7 +883,7 @@ function toonWeekkop(){
   h += `<button class="btn rand" id="afdruk">Afdrukken</button>`;
   h += `<a class="btn rand klein" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${esc(S.d.planning_url)}">Planning KKYKC</a>`;
   h += `</div>`;
-  $("#weekkop").innerHTML = h;
+  $("#weekkop").innerHTML = h; plannerMeer();   /* V9 (23/12/2026): knoppen in menu Meer (planner_app.js) */
 }
 function zoneBalk(z){
   const tot = z.slice(1).reduce((a, b) => a + b, 0) || 1;
@@ -1514,7 +1514,7 @@ function doelPil(tss, doel){
 function jMa(jaar, week){ const j4 = Date.UTC(jaar, 0, 4) / 864e5, dw = (new Date(Date.UTC(jaar, 0, 4)).getUTCDay() + 6) % 7; return isoDn(j4 - dw + (week - 1) * 7); }
 async function laadJaar(jaar){
   S.view = "jaar"; document.body.classList.add("jaarmodus"); $("#jaarknop").setAttribute("aria-pressed", "true"); melding("");
-  $("#hoofd").innerHTML = '<div class="leeg">Jaarplan laden…</div>';
+  $("#hoofd").innerHTML = '<div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Jaarplan laden…</span></div>';
   try {
     const d = await gs("getJaarData", jaar || S.jaar);
     S.jd = d; S.jdirty = {}; S.jp = { rw: d.rw, ji: d.ji }; S.jaar = d.jaar;
@@ -2064,5 +2064,28 @@ function h4Koppel(){
 }
 var h4WeekkopOud = toonWeekkop;
 toonWeekkop = function(){ var r = h4WeekkopOud.apply(this, arguments); try { h4Knop(); } catch (e) { console.warn("H4", e); } return r; };
+
+/* V9 (23/12/2026): de knoppenbalk van de week rustiger – "Publiceren" (en Overnemen) blijven zichtbaar, de rest staat in een menu "Meer ▾".
+   De knoppen worden enkel verplaatst (zelfde id's, zelfde handlers). Een klik op een menu-item of buiten het menu sluit het. */
+function plannerMeer(){
+  var kop = document.getElementById("weekkop"), bar = kop && kop.querySelector(".bar"); if (!bar) return;
+  var ids = ["weekgeg", "kopweek", "voorstel1", "voorstel4", "afdruk"], items = ids.map(function(id){ return document.getElementById(id); }).filter(Boolean);
+  var link = bar.querySelector("a.btn"); if (link) items.push(link);
+  if (items.length < 2) return;
+  var d = document.createElement("details"); d.className = "pl-meer";
+  var s = document.createElement("summary"); s.className = "btn rand"; s.textContent = "Meer ▾"; d.appendChild(s);
+  var m = document.createElement("div"); m.className = "pl-meer-menu"; m.setAttribute("role", "menu");
+  items.forEach(function(b){ b.classList.remove("klein"); b.setAttribute("role", "menuitem"); m.appendChild(b); });
+  d.appendChild(m); bar.appendChild(d);
+  m.addEventListener("click", function(){ setTimeout(function(){ d.open = false; }, 0); });
+  if (!plannerMeer.css){ plannerMeer.css = 1; var st = document.createElement("style");
+    st.textContent = ".pl-meer{position:relative;display:inline-block}.pl-meer>summary{list-style:none;cursor:pointer}.pl-meer>summary::-webkit-details-marker{display:none}" +
+      ".pl-meer-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:240px;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18)}" +
+      ".pl-meer-menu .btn{width:100%;justify-content:flex-start;text-align:left}@media (max-width:600px){.pl-meer-menu{right:auto;left:0}}@media print{.pl-meer{display:none}}";
+    document.head.appendChild(st);
+    document.addEventListener("click", function(e){ document.querySelectorAll("details.pl-meer[open]").forEach(function(x){ if (!x.contains(e.target)) x.open = false; }); });
+    document.addEventListener("keydown", function(e){ if (e.key === "Escape") document.querySelectorAll("details.pl-meer[open]").forEach(function(x){ x.open = false; }); });
+  }
+}
 </script>
 </body></html>

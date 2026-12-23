@@ -4,7 +4,7 @@
    VERSIE en BESTANDEN vult bouw_app.py in: elke wijziging aan een app-bestand geeft een nieuwe versie → melding "Nieuwe versie beschikbaar". */
 /* 21/12/2026: H5a opnieuw verpakt (de cache van 81a707035a werd gevuld vóór de pagina's op GitHub stonden). Bij elke upload: ALLE gewijzigde bestanden in één keer, sw.js mee. */
 'use strict';
-var VERSIE = '6efc20208b', CACHE = 'kkykc-app-' + VERSIE, BESTANDEN = ["api.js", "apple-touch-icon.png", "dashboard.html", "help.html", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "index.html", "instellingen.html", "manifest.webmanifest", "mijn.html", "planner.html", "privacy.html", "trainers.html", "xlsx.full.min.js"];
+var VERSIE = 'b4ba24cd76', CACHE = 'kkykc-app-' + VERSIE, BESTANDEN = ["api.js", "apple-touch-icon.png", "dashboard.html", "help.html", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "index.html", "instellingen.html", "manifest.webmanifest", "mijn.html", "planner.html", "privacy.html", "trainers.html", "xlsx.full.min.js"];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(BESTANDEN.map(function (f) { return new Request(f, { cache: 'reload' }); })); }));
 });

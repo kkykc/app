@@ -1,7 +1,7 @@
 {
   "name": "KKYKC",
   "short_name": "KKYKC",
-  "description": "Trainingsapp van kajakclub KKYKC (testversie)",
+  "description": "Trainingsapp van kajakclub KKYKC",
   "lang": "nl",
   "start_url": "./index.html",
   "scope": "./",

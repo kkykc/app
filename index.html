@@ -56,7 +56,7 @@
       <p class="zacht" id="balkTip">Wissel van pagina met de balk bovenaan of met de tegels hieronder.</p>
       <nav id="paginas" class="kkykc-tegels" aria-label="Pagina's" hidden></nav>   <!-- E5: tegels per rol -->
       <div id="aanvraag" hidden>
-        <h2 style="font-size:18px;margin:6px 0 8px" id="aanvraagKop">Testtoegang aanvragen</h2>
+        <h2 style="font-size:18px;margin:6px 0 8px" id="aanvraagKop">Toegang aanvragen</h2>
         <p id="aanvraagTekst"></p>
         <div id="sporterUitleg" hidden class="uitleg">
           <p><b>Sporter?</b> Vul na elke training het trainingsformulier in, met dit Google-account. Zodra de hoofdtrainer je account gekoppeld heeft, zie je hier je trainingen, je planning en je evolutie.</p>
@@ -72,7 +72,7 @@
           <input id="aanvraagNaam" maxlength="60" placeholder="Je voor- en achternaam" autocomplete="name">
           <label id="toestemmingRij" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer"><input type="checkbox" id="aanvraagToestemming" style="margin-top:3px">
             <span>Ik ben 16 jaar of ouder, <b>of</b> een ouder gaf toestemming om de app te gebruiken (zie <a href="privacy.html" style="color:inherit">Privacy</a>).</span></label>
-          <button class="lijn" id="aanvraagKnop">Testtoegang aanvragen</button>
+          <button class="lijn" id="aanvraagKnop">Toegang aanvragen</button>
           <p class="zacht" id="aanvraagUitleg">De hoofdtrainer keurt je aanvraag goed in de app. Je hoeft geen toegang tot je Drive te geven.</p>
         </div>
       </div>
@@ -90,7 +90,7 @@
       </section>
     </div>
   </div>
-  <p class="zacht" style="margin-top:18px"><span id="testversie">Testversie – nog niet verspreiden. · </span> <a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">6efc20208b</span></p>
+  <p class="zacht" style="margin-top:18px"><a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">b4ba24cd76</span></p>
 </main>
 <script>
 (function () {
@@ -102,7 +102,6 @@
     toon(true); tekst($('wie'), 'Even geduld…'); $('rollen').textContent = '';
     KKYKC.api('wieBenIk').then(function (r) {
       var d = r.data;
-      $('testversie').hidden = !!d.live;   /* B6c: na de lancering geen 'Testversie' meer */
       tekst($('wie'), 'Je bent ' + (d.naam || d.email) + (d.naam ? ' (' + d.email + ')' : '') + '.');
       var el = $('rollen'); el.textContent = '';
       if (!d.rollen.length) el.textContent = d.tester ? 'Nog geen rol gekoppeld aan dit account.' : '';
@@ -141,12 +140,12 @@
     if (d.form_url) $('naarForm').href = d.form_url;
     var a = d.aanvraag, el = $('aanvraagTekst');
     $('aanvraagForm').hidden = true; $('sporterUitleg').hidden = true; el.className = '';
-    $('aanvraagKop').textContent = d.live || d.tester ? 'Toegang aanvragen' : 'Testtoegang aanvragen';   /* B6c */
-    if (a && a.status === 'open') { el.textContent = 'Je aanvraag als ' + (ROLNAAM[a.rol] || a.rol) + ' is ontvangen. De hoofdtrainer geeft je ' + (d.live ? 'toegang' : 'testtoegang') + '; kom later terug of meld je opnieuw aan.'; $('sporterUitleg').hidden = a.rol !== 'sporter'; return; }
+    $('aanvraagKop').textContent = 'Toegang aanvragen';   /* 23/12: app is gelanceerd, geen testteksten meer */
+    if (a && a.status === 'open') { el.textContent = 'Je aanvraag als ' + (ROLNAAM[a.rol] || a.rol) + ' is ontvangen. De hoofdtrainer geeft je toegang; kom later terug of meld je opnieuw aan.'; $('sporterUitleg').hidden = a.rol !== 'sporter'; return; }
     if (a && a.status === 'afgewezen') { el.textContent = 'Je aanvraag werd niet goedgekeurd. Contacteer de hoofdtrainer.'; return; }
     /* tester zonder rol (bv. sporter zonder Koppeling) of, na de lancering, iedereen zonder rol: zelfde aanvraag */
-    el.textContent = d.tester ? 'Je account is nog niet gekoppeld aan een rol in de app. Vraag hieronder toegang aan.' : 'De KKYKC-app is nog in test. Vraag hieronder testtoegang aan.';
-    $('aanvraagKnop').textContent = d.tester ? 'Toegang aanvragen' : 'Testtoegang aanvragen';
+    el.textContent = 'Je account is nog niet gekoppeld aan een rol in de app. Vraag hieronder toegang aan.';
+    $('aanvraagKnop').textContent = 'Toegang aanvragen';
     $('aanvraagForm').hidden = false; rolGewijzigd();
   }
   /* B6c: toestemming (16+ of ouder) enkel bij een aanvraag als sporter; de server controleert en bewaart het vinkje bij de aanvraag */

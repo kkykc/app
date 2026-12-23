@@ -86,6 +86,8 @@ h3{margin:14px 0 6px}
 .tegel{background:var(--kaart);border:1px solid var(--ln);border-radius:8px;padding:8px 10px}.tegel .k{font-size:12px;color:var(--mu)}.tegel .v{font-size:22px;font-weight:bold;margin:2px 0}.tegel .f{font-size:12px;color:var(--mu)}
 svg.pmc text{fill:var(--mu);font-family:Arial,Helvetica,sans-serif;font-size:11px}svg.pmc .grid{stroke:var(--ln)}
 .legende i.bol{width:9px;height:9px;border:0;border-radius:50%}
+/* 23/12/2026: label vrijwillig (zoals film Sporters 2) */
+.wo .lbl{display:flex;flex-wrap:wrap;gap:3px;margin-top:2px}.wo .vrw{font-size:10px;padding:0 6px;line-height:15px}.dag b .vrw{margin-left:8px;vertical-align:2px;font-size:11px}.vrw-r{font-size:13px;margin-top:2px}
 details.ex{border-color:var(--ln)}
 /* E1 (30/11/2026, app): home + subpagina's */
 .weergave button{min-height:44px}
@@ -94,6 +96,15 @@ details.ex{border-color:var(--ln)}
 .mt-home-grid .mt-kaart{margin:0}
 .mt-kaart h2{font-size:12.5px;font-weight:bold;color:var(--mu);border:0;margin:0 0 4px;padding:0;text-transform:uppercase;letter-spacing:.03em}
 .mt-kaart .dag{border:0;background:transparent;padding:0;margin:0}
+/* V1 + V4 (23/12/2026) */
+.mt-kaart[data-blok=invullen]{border-left:4px solid var(--warn)}
+.mt-invul-l{list-style:none;margin:0;padding:0}.mt-invul-l li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--ln)}
+.mt-invul-l li:first-child{border-top:0}.mt-invul-l li>span{min-width:0}
+a.mt-invul{flex:0 0 auto;min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:8px;background:var(--or);color:#fff;font-weight:bold;text-decoration:none}
+.mt-invul-k{display:flex;gap:6px;flex:0 0 auto}.mt-gemist,.mt-gem-terug{min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--ln);background:var(--kaart);color:var(--fg);font:inherit;font-weight:bold;cursor:pointer}
+.mt-gem-terug{min-height:36px;margin-left:6px}.mt-gem-meld{margin:8px 0;padding:8px 12px;border-radius:10px;background:var(--grijs);border:1px solid var(--ln);font-size:14px}
+@media (max-width:420px){.mt-invul-l li{flex-wrap:wrap}.mt-invul-k{width:100%}.mt-invul-k>*{flex:1 1 0;justify-content:center;text-align:center}}
+.mt-mijlpaal{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--ok-bg);color:var(--fg);border:1px solid var(--ln);font-weight:bold}.mt-mijlpaal div+div{margin-top:4px}
 .mt-kaart .v{font-size:18px;font-weight:bold;margin:2px 0}
 a.knop.kkykc-home-actie{display:block;text-align:center;min-height:48px;line-height:28px;margin:10px 0}
 </style></head>
@@ -101,7 +112,7 @@ a.knop.kkykc-home-actie{display:block;text-align:center;min-height:48px;line-hei
 <header><div class="hin"><div><h1>Mijn trainingen</h1><div id="wie">Laden…</div></div>
   </div></header>
 <div id="mtbalk" role="status" hidden></div>
-<main id="inhoud"><p class="mu">Je gegevens worden geladen…</p></main>
+<main id="inhoud"><div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Je gegevens worden geladen…</span></div></main>
 <div id="pop" onclick="if(event.target===this)sluit()"><div class="k" id="popk" role="dialog" aria-modal="true"></div></div>
 <script>
 var D = null, DAGEN = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'], DK = ['ma','di','wo','do','vr','za','zo'];
@@ -275,7 +286,7 @@ function koppel(){
       if (p.log){ var x = perDag[p.log.dn]; x.extra.splice(x.extra.indexOf(p.log), 1); p.log.p = p; p.log.b = belasting(p.log, p);
         p.log.dRpe = p.log.rpeN != null && p.rpeExp != null ? p.log.rpeN - p.rpeExp : null; p.st = status(p, vand);
         if (p.log.dn !== p.dn){   /* H2b (10/12/2026): flex tonen op de dag van uitvoering, niet op de plandag */
-          p.st.t += ' · flex (gepland ' + ddmm(p.dn) + ')'; var pd = perDag[p.dn].p; pd.splice(pd.indexOf(p), 1); x.p.push(p); } }
+          p.st.t += ' · flex (gepland ' + ddmm(p.dn) + ')'; p.verpl = true; var pd = perDag[p.dn].p; pd.splice(pd.indexOf(p), 1); x.p.push(p); } }
       else p.st = dnr(p.vt) >= vand ? {c: 'c-gepland', t: KFLEX.tekst(p)} : KFLEX.vrijwillig(p) ? {c: 'c-gepland', t: 'vrijwillig voorstel (niet gedaan)'} : {c: 'c-niet', t: 'niet ingevuld (' + KFLEX.tekst(p).replace('deze week, ', '') + ')'};
     });
   }
@@ -297,7 +308,9 @@ function status(p, vand){
     if (q >= 0.5 && q <= 1.5) return {c: 'c-geel', t: t};
     return {c: 'c-oranje', t: t};
   }
-  if (p.dn >= vand) return {c: 'c-gepland', t: 'gepland'};
+  if (p.dn >= vand) return {c: 'c-gepland', t: KFLEX.vrijwillig(p) ? 'vrijwillig voorstel' : 'gepland'};
+  if (KFLEX.vrijwillig(p)) return {c: 'c-gepland', t: 'vrijwillig voorstel (niet gedaan)'};   /* 23/12: vrijwillig nooit gemist, ook zonder flex */
+  if ((D.gemist || []).indexOf(p.d + '|' + (p.dd || '')) >= 0) return {c: 'c-niet', t: 'gemist (zelf aangeduid)'};   /* V1b */
   return {c: 'c-niet', t: 'niet ingevuld'};
 }
 function kort(p){ return p.duur ? Math.round(p.duur) + "'" : (p.km ? String(Math.round(p.km * 10) / 10).replace('.', ',') + ' km' : ''); }
@@ -306,7 +319,7 @@ function kalender(){
   van -= wdag(van); tot += 6 - wdag(tot); KAL = [];
   var h = '<div class="legende"><span><i style="border-color:var(--ok)"></i>80–120 % van het plan</span><span><i style="border-color:var(--warn)"></i>50–79 % of 121–150 %</span>' +
     '<span><i style="border-color:var(--oranje)"></i>minder of meer</span><span><i style="border-color:var(--blauw)"></i>extra training</span>' +
-    '<span><i style="border-color:var(--bad)"></i>niet doorgegaan (trainer)</span><span><i style="border-color:var(--mu)"></i>niet ingevuld</span><span><i style="border-color:var(--beige);border-style:dashed"></i>gepland</span></div>';
+    '<span><span class="pil p-blauw vrw" style="margin:0 4px 0 0">vrijwillig</span>extraatje, telt nooit als gemist</span><span><i style="border-color:var(--bad)"></i>niet doorgegaan (trainer)</span><span><i style="border-color:var(--mu)"></i>niet ingevuld</span><span><i style="border-color:var(--beige);border-style:dashed"></i>gepland</span></div>';
   h += '<div class="kal">';
   for (var ws = van; ws <= tot; ws += 7){
     var wi = D.weekinfo[isoWeek(ws)] || {};
@@ -316,7 +329,7 @@ function kalender(){
       var x = perDag[n] || {p: [], extra: []}, c = '<div class="kd' + (n === vand ? ' vandaag' : '') + '"><span class="dnr">' + ddmm(n) + '</span>';
       x.p.forEach(function(p){
         var k = KAL.push({p: p}) - 1;
-        c += '<button class="wo ' + p.st.c + '" onclick="kalDetail(' + k + ')" title="' + esc(p.st.t + (tlA(p) ? ' · aangepast door de trainer' : '') + ': ' + (p.inh || '')) + '"><b>' + esc(p.dd || (p.type || 'Training')) + ' ' + esc(kort(p)) + (tlA(p) ? ' ✎' : '') + '</b>' +
+        c += '<button class="wo ' + p.st.c + '" onclick="kalDetail(' + k + ')" title="' + esc(p.st.t + (tlA(p) ? ' · aangepast door de trainer' : '') + ': ' + (p.inh || '')) + '"><b>' + esc(p.dd || (p.type || 'Training')) + ' ' + esc(kort(p)) + (tlA(p) ? ' ✎' : '') + '</b>' + ((p.verpl || KFLEX.vrijwillig(p)) ? '<span class="lbl">' + (p.verpl ? '<span class="pil p-grijs vrw" title="flex: op een andere dag gedaan dan gepland">⇄ flex</span>' : '') + vrijPil(p) + '</span>' : '') +
           (p.doel ? '<span class="dl" style="background:' + kleur(p.doel) + '"></span>' : '') + '<span class="lang">' + esc(p.inh || '') + '</span></button>';
       });
       (x.extra || []).forEach(function(t){
@@ -340,7 +353,7 @@ function snel(km, mi){ return km && mi ? km / (mi / 60) : null; }
 function kalDetail(k){
   var it = KAL[k], p = it.p || null, e = p ? p.log : it.t, h = '';
   if (p){
-    h += '<h3>' + esc(datum(p.flex && p.log ? p.log.d : p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</h3><div class="mu">' + esc(p.type || '') + (p.type ? ' · ' : '') + esc(p.st.t) + '</div>' + chip(p.i) + tlBlok(p);
+    h += '<h3>' + esc(datum(p.flex && p.log ? p.log.d : p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</h3><div class="mu">' + esc(p.type || '') + (p.type ? ' · ' : '') + esc(p.st.t) + '</div>' + vrijPil(p) + chip(p.i) + flexRegel(p, true) + tlBlok(p);
   } else h += '<h3>' + esc(datum(e.d)) + (e.dd ? ' · ' + esc(e.dd) : '') + '</h3><div class="mu">Extra training (niet gepland voor je groep op deze dag)</div>';
   if (p && e){
     var ok = e.kmOk !== false, rij = function(l, g, u, v){ return '<tr><th scope="row">' + l + '</th><td>' + g + '</td><td>' + u + '</td><td>' + (v || '') + '</td></tr>'; };
@@ -400,8 +413,15 @@ function planBlok(p, ingevuld){
   return h + '</div>';
 }
 /* E1: één geplande training als kaart (lijst en home: volgende training) */
+/* 23/12/2026: vrijwillige sessie (planner: flex-doelgroep vrijwillig) = blauw label "vrijwillig" + uitleg; flex = "kies zelf de dag" */
+function vrijPil(p){ return KFLEX.vrijwillig(p) ? '<span class="pil p-blauw vrw" title="Vrijwillig: een extraatje, telt nooit als gemist">vrijwillig</span>' : ''; }
+function flexRegel(p, lang){
+  var f = p.flex || KFLEX.isFlex(p, D.volw), v = KFLEX.vrijwillig(p);
+  if (!f && !v) return '';
+  return '<div class="mu vrw-r">' + (f ? (dnr(p.vt) >= dnr(D.vandaag) ? (lang ? 'Deze week, kies zelf de dag' : 'Kies zelf de dag') : 'Flex-venster') + ' (' + KFLEX.dagNaam(p.vv) + '–' + KFLEX.dagNaam(p.vt) + ')' : '') + (f && v ? ' · ' : '') + (v ? 'niet gedaan? Geen probleem.' + (lang ? ' Wel gedaan? Vul het in: het telt mee voor je fitheid.' : '') : '') + '</div>';
+}
 function dagKaart(p, i){
-  return '<div class="dag"><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</b>' + chip(i) + tlPil(p) +
+  return '<div class="dag"><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + vrijPil(p) + '</b>' + chip(i) + tlPil(p) + flexRegel(p) +
     '<div class="inh">' + esc(leesbaar(p.inh)) + (extraTekst(p) ? '<br>' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p) +
     (p.duur ? '<div class="mu">± ' + Math.round(p.duur) + ' min' + (p.km ? ' · ± ' + String(Math.round(p.km * 10) / 10).replace('.', ',') + ' km' : '') + '</div>' : '') + '</div>';
 }
@@ -661,11 +681,11 @@ function jaarBeeld(){
   var isF = function(p){ return KFLEX.isFlex(p, D.volw); };   /* H2: flex-sessies na de vaste (flex_kern.js) */
   pl.filter(function(p){ return p.dn <= vand && p.s !== 'n' && !isF(p); }).forEach(function(p){
     var w = maandag(p.dn), r = {p: p, dn: p.dn, w: w, st: '', e: null};
-    if (!actief[w]){ if (p.dn === vand) return; r.st = 'nl'; kp.push(r); return; }
+    if (!actief[w]){ if (p.dn === vand || KFLEX.vrijwillig(p)) return; r.st = 'nl'; kp.push(r); return; }
     var kand = (perDag[p.dn] || []).filter(function(e){ return !e.m && (e.cat === p.cat || (p.cat === 'overig' && e.cat)); });
     if (p.dd && kand.some(function(e){ return e.dd; })) kand.sort(function(a, b){ return (a.dd !== p.dd) - (b.dd !== p.dd); });
     if (kand.length){ var e = kand[0]; e.m = p; r.st = 'u'; r.e = e; }
-    else { if (p.dn === vand) return; r.st = 'g'; open.push(r); }
+    else { if (p.dn === vand || KFLEX.vrijwillig(p)) return; r.st = 'g'; open.push(r); }   /* 23/12: vrijwillig (ook zonder flex) nooit gemist */
     kp.push(r);
   });
   var flexP = pl.filter(function(p){ return p.s !== 'n' && isF(p) && dnr(p.vv) <= vand; });
@@ -903,10 +923,11 @@ function tlBlok(p){
    Enkel weergave: geen nieuwe gegevens of aanroepen. */
 var MT_ROUTES = { kalender: 'Kalender', laatste: 'Mijn laatste trainingen', vorm: 'Mijn vorm en status', compliance: 'Mijn compliance', testen: 'Mijn testen', wedstrijden: 'Mijn wedstrijden' };
 var MT_J = null;
+var MT_ICONEN = { kalender: '📅', laatste: '📝', vorm: '📈', compliance: '✅', testen: '⏱️', wedstrijden: '🏆' };   /* V3 (23/12) */
 function mtE1Teken(){
   try { MT_J = jaarBeeld(); } catch (e) { MT_J = null; }   /* B7: zonder jaarplanning (groep C, oude API) de vroegere blokken */
   if (!window.KKYKC || !KKYKC.sub){ document.getElementById('inhoud').innerHTML = mtHome(); return; }
-  KKYKC.sub.start({ home: 'Mijn trainingen', routes: MT_ROUTES, toon: mtToon,
+  KKYKC.sub.start({ home: 'Mijn trainingen', routes: MT_ROUTES, toon: mtToon, iconen: MT_ICONEN,
     open: function(){ var p = document.getElementById('pop'); return !!(p && p.style.display === 'flex'); } });
 }
 function mtToon(r){ document.getElementById('inhoud').innerHTML = r ? mtSub(r) : mtHome(); }
@@ -914,6 +935,67 @@ function mtVoet(){ return '<p class="mu">Je ziet hier enkel je eigen gegevens. I
 function mtInvulKnop(){ return D.form_url ? '<a class="knop kkykc-home-actie" href="' + esc(D.form_url) + '" target="_blank" rel="noopener">Training invullen</a>' : ''; }
 function mtZonderKop(h){ return String(h || '').replace(/^\s*<h2[^>]*>[\s\S]*?<\/h2>/, ''); }   /* de titel staat al in de kop van de subpagina */
 function mtKaart(id, titel, inhoud){ return '<section class="mt-kaart" data-blok="' + id + '" aria-labelledby="mtk-' + id + '"><h2 id="mtk-' + id + '">' + esc(titel) + '</h2>' + inhoud + '</section>'; }
+
+/* ---- V1 (23/12/2026): nog in te vullen – geplande trainingen van de laatste 7 dagen (niet vandaag) zonder invoer, met een formulierlink die
+   datum, dagdeel en (als die eenduidig is) de soort al invult. Zelfde koppeling als de kalender (koppel(): flex, vrijwillig en 'niet doorgegaan' tellen niet).
+   Veld-ID's van het formulier "Training invullen – KKYKC" (gelezen 23/12 uit het openbare formulier); enkel gebruikt als form_url dat formulier is. ---- */
+var MT_FORM = { id: '1FAIpQLSclwrm_KrcpqcpsibwcF5ELsFAmcI8Ye_K7CavACTM58SR2VQ', datum: 'entry.828274396', dagdeel: 'entry.1636307279', soort: 'entry.581768265',
+  dd: { VM: 'Voormiddag (VM)', NM: 'Namiddag / avond (NM)' } };
+function mtSoortForm(p){
+  if (p.cat === 'water') return 'kayak';
+  if (p.cat !== 'land') return '';
+  var l = String(p.lt || p.type || '').toLowerCase(), hit = [[/ergo/, 'Ergo + houding'], [/core/, 'Core stability'], [/kracht|fitness|gym/, 'Kracht'], [/chup/, 'CHUP'], [/loop|lopen/, 'lopen'], [/fiets/, 'Fietsen'], [/zwem/, 'zwemmen'], [/houding/, 'houding'], [/wandel/, 'Wandelen'], [/rolschaats/, 'Rolschaatsen'], [/hometrainer/, 'hometrainer']]
+    .filter(function(x){ return x[0].test(l); });
+  return hit.length === 1 ? hit[0][1] : '';   /* "lopen of fietsen" = niet eenduidig → leeg laten */
+}
+function mtFormLink(p){
+  var u = String(D.form_url || '');
+  if (!u || u.indexOf(MT_FORM.id) < 0) return u;
+  var q = ['usp=pp_url', MT_FORM.datum + '=' + p.d];
+  if (MT_FORM.dd[p.dd]) q.push(MT_FORM.dagdeel + '=' + encodeURIComponent(MT_FORM.dd[p.dd]));
+  var s = mtSoortForm(p); if (s) q.push(MT_FORM.soort + '=' + encodeURIComponent(s));
+  return u.replace(/[?#].*$/, '') + '?' + q.join('&');
+}
+function mtNogInTeVullen(){
+  var vand = dnr(D.vandaag), uit = [];
+  try { koppel(); } catch (e) { return []; }
+  var gem = D.gemist || [];   /* V1b: door de sporter als gemist aangeduid → niet meer tonen */
+  (D.plan || []).forEach(function(p){ if (p.dn < vand && p.dn >= vand - 7 && p.st && p.st.c === 'c-niet' && gem.indexOf(p.d + '|' + (p.dd || '')) < 0) uit.push(p); });
+  return uit.sort(function(a, b){ return b.dn - a.dn; });
+}
+var MT_GEM_MELD = '';   /* V1b: melding na "Gemist" (met Ongedaan maken) */
+function mtHomeInvullen(){
+  var l = mtNogInTeVullen(), meld = MT_GEM_MELD ? '<div class="mt-gem-meld" role="status">' + MT_GEM_MELD + '</div>' : '';
+  if (!l.length) return meld;
+  var rij = function(p){ return '<li><span><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</b><span class="mu"> ' + esc(p.type || (p.cat === 'water' ? 'Water' : 'Land')) + (kort(p) ? ' · ' + esc(kort(p)) : '') + '</span></span>' +
+    '<span class="mt-invul-k"><a class="knop mt-invul" href="' + esc(mtFormLink(p)) + '" target="_blank" rel="noopener">Invullen</a>' +
+    '<button type="button" class="mt-gemist" onclick="mtGemist(' + p.i + ', false, this)" aria-label="' + esc(datum(p.d)) + ' gemist">Gemist</button></span></li>'; };
+  return meld + mtKaart('invullen', 'Nog in te vullen', '<p class="mu" style="margin:0 0 6px">Geplande trainingen van de voorbije week zonder invoer. Gedaan? Tik op <b>Invullen</b>: de datum staat al in het formulier. Niet gedaan? Tik op <b>Gemist</b>, dan verdwijnt ze uit deze lijst.</p><ul class="mt-invul-l">' +
+    l.slice(0, 5).map(rij).join('') + '</ul>' + (l.length > 5 ? '<p class="mu">+ ' + (l.length - 5) + ' meer in de kalender.</p>' : ''));
+}
+/* V1b: als gemist aanduiden (weg = true: ongedaan maken). Bewaard op de server (eigen blad), dus ook weg op je andere toestellen. */
+function mtGemist(i, weg, knop){
+  var p = D.plan[i]; if (!p) return; if (knop) knop.disabled = true;
+  KKYKC.api('mijnGemist', [p.d, p.dd || '', weg === true]).then(function(r){
+    D.gemist = (r.data && r.data.gemist) || []; try { KKYKC.vergeet('mijnData'); } catch (e) {}
+    MT_GEM_MELD = weg ? '' : esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + ' staat als gemist genoteerd. <button type="button" class="mt-gem-terug" onclick="mtGemist(' + i + ', true, this)">Ongedaan maken</button>';
+    if (!location.hash || location.hash === '#') mtToon('');
+  }, function(e){
+    if (knop) knop.disabled = false;
+    MT_GEM_MELD = 'Dat lukte niet (' + esc((e && e.message) || 'fout') + '). Probeer later opnieuw.'; if (!location.hash || location.hash === '#') mtToon('');
+  });
+}
+/* ---- V4 (23/12/2026): mijlpalen – enkel voor de sporter zelf, geen vergelijking met anderen ---- */
+function mtMijlpalen(){
+  var m = [], P = D.prest || {}, l = (P.testen || []).filter(function(x){ return x.dist === 2000 && x.s; });
+  if (l.length >= 2){ var x = l[l.length - 1], best = Math.min.apply(null, l.slice(0, -1).map(function(y){ return y.s; }));
+    if (x.s < best && dnr(D.vandaag) - dnr(String(x.d).slice(0, 10)) <= 42) m.push('🎉 Persoonlijk record op de 2 km: ' + wfs(x.s) + ' (' + Math.round(best - x.s) + ' s sneller dan je vorige beste).'); }
+  if (MT_J && MT_J.W){ var vd = dnr(D.vandaag), hw = vd - wdag(vd), n = 0;
+    Object.keys(MT_J.W).map(Number).filter(function(w){ return w < hw; }).sort(function(a, b){ return b - a; }).some(function(w){
+      var o = MT_J.W[w]; if (!o.b) return false; if (o.u === o.b && o.gelogd){ n++; return false; } return true; });
+    if (n >= 3) m.push('🔥 ' + n + ' weken op rij al je geplande trainingen gedaan en ingevuld. Knap volgehouden!'); }
+  return m.length ? '<div class="mt-mijlpaal" role="status">' + m.map(function(x){ return '<div>' + esc(x) + '</div>'; }).join('') + '</div>' : '';
+}
 
 /* ---- home-blokken ---- */
 function mtVolgendeI(){ var v = D.vandaag, i = -1; (D.plan || []).some(function(p, k){ if (p.d >= v && !tlN(p)){ i = k; return true; } return false; }); return i; }
@@ -957,7 +1039,7 @@ function mtTegelKern(){
   var J = MT_J, v = D.vandaag, n = (D.plan || []).filter(function(p){ return p.d >= v && !tlN(p); }).length, k = {};
   k.kalender = n ? n + ' gepland' : 'niets gepland';
   k.laatste = D.laatste && D.laatste.length ? 'laatst: ' + datum(D.laatste[0].d) : 'nog niets ingevuld';
-  if (J) k.vorm = 'vorm ' + fmt(J.tsb, 0) + ' · ' + tsbTxt(J.tsb)[1];
+  if (J){ var sv = statusVan(J.status); k.vorm = sv[1] + (sv[0] !== 'p-grijs' ? ' · fitheid ' + fmt(J.ctl, 0) : ''); }   /* V2 (23/12): status i.p.v. vorm (TSB = jargon) */
   else { var r = null; try { r = vormReeks(); } catch (e) {} k.vorm = r ? 'vorm ' + fmt(r.filter(function(x){ return x.n === dnr(v); }).concat(r.slice(-1))[0].tsb, 0) : 'nog geen gegevens'; }
   k.compliance = J ? 'laatste 4 weken ' + pctT(J.compl.vier) : 'per week';
   var t = (D.prest || {}).testen || []; k.testen = t.length ? t.length + (t.length === 1 ? ' test' : ' testen') : 'nog geen';
@@ -969,7 +1051,7 @@ function mtTegelKern(){
 }
 function mtHome(){
   var k = mtTegelKern();
-  return mtInvulKnop() + mtHomeVolgende() +
+  return mtInvulKnop() + mtMijlpalen() + mtHomeInvullen() + mtHomeVolgende() +
     '<div class="mt-home-grid">' + mtHomeStatus() + mtHomeCompliance() + mtHomeTest() + '</div>' +
     (window.KKYKC && KKYKC.sub ? KKYKC.sub.tegels(Object.keys(MT_ROUTES).map(function(r){ return [r, k[r]]; })) : '') + mtVoet();
 }
@@ -1077,7 +1159,7 @@ function appFoutAanmelden(e){
 function appAfmelden(){ KKYKC.afmelden(); D = null; balk(null); appAanmeldKaart(''); }
 function appLaad(){
   document.getElementById('wie').textContent = 'Laden…';
-  document.getElementById('inhoud').innerHTML = '<p class="mu">Je gegevens worden geladen…</p>';
+  document.getElementById('inhoud').innerHTML = '<div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Je gegevens worden geladen…</span></div>';
   mtHaal(1);
 }
 function appStart(){

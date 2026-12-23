@@ -46,7 +46,7 @@
 </head>
 <body>
 <div class="band"><img src="icon-192.png" alt="" width="40" height="40" style="border-radius:8px"><div><span>K.K.Y.K.C. Kortrijk · enkel hoofdtrainers</span><b>Basisinstellingen</b></div></div>
-<main id="main"><p class="zacht" id="laden">Laden…</p></main>
+<main id="main"><div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Laden…</span></div></main>
 <script>
 /* ---------- KKYKC-app (B3, 19/11/2026 – ingevoegd door bouw_app.py, bron: app/bron_b3/app_pagina.js) ----------
    Dashboard en planner (enkel hoofdtrainers): aanmelden met Google (api.js) en de API i.p.v. de Apps Script-aanroep.
@@ -123,7 +123,7 @@ function toon(r){
   if (!r){
     m.appendChild(el("p", { class: "zacht" }, "Instellingen die de berekeningen, de generator en de evaluatie sturen. Wijzigen kan pas na ontgrendelen. Voor 2026 gebruiken de weken uit Schema 2026 tot 11/01/2027 nog de drempels, regels, fasen en zonesnelheden van Schema 2026; doelbeschrijvingen, nieuwe doelen en de TSS-tabel gelden overal."));
     m.appendChild(slotBalk()); m.appendChild(mel);
-    var T = [["dashboard.html?beheer=toegang", "Toegangsbeheer", IN.tg ? IN.tg + (IN.tg === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, testers"],
+    var T = [["dashboard.html?beheer=toegang", "Toegangsbeheer", IN.tg ? IN.tg + (IN.tg === 1 ? " open aanvraag" : " open aanvragen") : "trainers, hoofdtrainers, aanvragen"],
       ["dashboard.html?beheer=leden", "Groepen en leden", "groepsindeling, volwassen, inactieve leden"]];
     Object.keys(ROUTES).forEach(function(k){ var o = onderdeel(k) || {}; T.push(["#" + k, ROUTES[k], o.fout ? "niet beschikbaar" : (o.id === "doelen" ? (o.rijen || []).length + " doelen" : o.id === "tss" ? (o.aangepast ? "aangepast" : "standaard") : (o.rijen || []).length + " rij(en)")]); });
     var nav = el("nav", { class: "kkykc-tegels", "aria-label": "Onderdelen" }); nav.innerHTML = T.map(function(x){ return KKYKC.sub.tegelVrij(x[0], x[1], x[2]); }).join(""); m.appendChild(nav);

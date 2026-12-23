@@ -238,7 +238,7 @@ function themaWissel(){ var n=themaHuidig()==="dark"?"light":"dark";
   <div id="meldingen"></div>
   <nav class="tabs" id="tabs"></nav>
   <div class="periode" id="periode" hidden></div>
-  <main id="app"><div class="leeg">Planning laden…</div></main>
+  <main id="app"><div class=kkykc-skel role=status aria-live=polite><i class=sk1></i><i class=sk2></i><i class=sk2></i><i class=sk3></i><span class=kkykc-skel-t>Planning laden…</span></div></main>
   <footer>K.K.Y.K.C. — Trainingscoach — sportergegevens enkel voor de trainer<br><a href="privacy.html" style="color:inherit">Privacy</a> · gegevens op dit toestel enkel als je op Account aanvinkt dat het je eigen toestel is (max. 7 dagen; Afmelden wist alles)</footer>
 </div>
 
@@ -859,11 +859,11 @@ function koppel(invoer, controle){
     for (const n of Object.keys(planG[g]||{}).map(Number).sort((a,b)=>a-b)) for (const p of planG[g][n]){
       if (isF(p)) continue;   /* H2: flex-sessies hieronder */
       const w = weekVan(n), r = rij(s, g, p);
-      if (!actief.has(w)){ if (n===VANDAAG) continue; r.status = "niet gelogd"; kop.push(r); continue; }
+      if (!actief.has(w)){ if (n===VANDAAG || KFLEX.vrijwillig(p)) continue; r.status = "niet gelogd"; kop.push(r); continue; }
       let kand = (invS[s]?.[n]||[]).filter(e => !gebruikt.has(e) && (e.cat===p.cat || (p.cat==="overig" && e.cat!=="onbekend")));
       if (p.dd && kand.some(e=>e.dd)) kand.sort((a,b)=>(a.dd!==p.dd)-(b.dd!==p.dd));
       if (kand.length){ const e = kand[0]; gebruikt.add(e); zetUit(r, p, e); }
-      else { if (n===VANDAAG) continue; r.status = "gemist"; open.push(r); }
+      else { if (n===VANDAAG || KFLEX.vrijwillig(p)) continue; r.status = "gemist"; open.push(r); }   /* 23/12: vrijwillig (ook zonder flex) nooit gemist */
       kop.push(r);
     }
     /* H2: flex-sessies – resterende invoer van dezelfde soort binnen het venster (vroegste eerst, één invoer per sessie) */
@@ -3081,11 +3081,11 @@ toegangTeken = function(o, t){
 /* B3g/B3h: "Testers van de app" (pilot) – een hoofdtrainer geeft hier testtoegang tot de app: als tester (sporter: rol via de Koppeling),
    trainer (trainersportaal) of hoofdtrainer (dashboard en planner), zonder de oude aanvraagweg en zonder Drive-toestemming.
    B3h: aanvragen vanaf de startpagina van de app (ook van onbekende accounts) staan bovenaan met Toestaan/Afwijzen. */
-var PILOT_ROL = { tester: "tester (sporter: via Koppeling)", trainer: "trainer", hoofd: "hoofdtrainer" };
+var PILOT_ROL = { tester: "sporter (via Koppeling)", trainer: "trainer", hoofd: "hoofdtrainer" };   /* 23/12: geen "tester" meer in de teksten (waarde blijft tester) */
 var PILOT_VRAAG = { sporter: "sporter", trainer: "trainer", hoofd: "hoofdtrainer" };
 function pilotRolKeuze(waarde){
   var s = document.createElement("select"); s.style.cssText = "padding:5px 6px";
-  [["tester", "tester / sporter"], ["trainer", "trainer"], ["hoofd", "hoofdtrainer"]].forEach(function(o){ var x = document.createElement("option"); x.value = o[0]; x.textContent = o[1]; s.appendChild(x); });
+  [["tester", "sporter"], ["trainer", "trainer"], ["hoofd", "hoofdtrainer"]].forEach(function(o){ var x = document.createElement("option"); x.value = o[0]; x.textContent = o[1]; s.appendChild(x); });
   s.value = waarde || "tester"; return s;
 }
 var appToegangTekenB3g = toegangTeken;
@@ -3093,12 +3093,12 @@ toegangTeken = function(o, t){
   appToegangTekenB3g(o, t);
   var inh = o.querySelector("#toegInh"); if (!inh || o.querySelector("#pilotBlok")) return;
   var d = document.createElement("div"); d.id = "pilotBlok"; d.style.cssText = "border-top:1px solid var(--line);margin-top:14px;padding-top:10px";
-  d.innerHTML = "<h4 style='margin:0 0 4px'>Testers van de app (pilot)</h4>" +
-    "<p class='muted' style='margin:0 0 8px'>Wie hier staat, mag de app gebruiken tijdens de test. Kies de rol: <b>tester / sporter</b> (gegevens via de Koppeling in Trainingsdata), <b>trainer</b> (trainersportaal) of <b>hoofdtrainer</b> (dashboard en planner). Bij de overstap naar de app worden trainers en hoofdtrainers hieronder automatisch in Toegangsbeheer gezet.</p>" +
+  d.innerHTML = "<h4 style='margin:0 0 4px'>Toegang tot de app</h4>" +
+    "<p class='muted' style='margin:0 0 8px'>Wie hier staat, mag de app gebruiken. Kies de rol: <b>sporter</b> (gegevens via de Koppeling in Trainingsdata), <b>trainer</b> (trainersportaal) of <b>hoofdtrainer</b> (dashboard en planner).</p>" +
     "<div id='pilotAanv'></div>" +
     "<div id='pilotLijst' class='muted'>Laden…</div>" +
     "<div style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0'><input id='pilotMail' type='email' placeholder='e-mailadres (Google-account)' style='flex:1;min-width:220px;padding:6px 8px'>" +
-    "<span id='pilotRolPlek'></span><button type='button' id='pilotToe' class='tg-g'>Tester toevoegen</button></div>";
+    "<span id='pilotRolPlek'></span><button type='button' id='pilotToe' class='tg-g'>Toegang geven</button></div>";
   inh.appendChild(d);
   var nieuweRol = pilotRolKeuze("tester"); nieuweRol.id = "pilotRol"; d.querySelector("#pilotRolPlek").appendChild(nieuweRol);
   var cel = function(tr, v){ var td = document.createElement("td"); td.textContent = v; tr.appendChild(td); return td; };
@@ -3125,7 +3125,7 @@ toegangTeken = function(o, t){
         cel(tr, (PILOT_VRAAG[x.rol] || x.rol) + (x.rol === "sporter" ? (x.toestemming ? " · 16+/toestemming ouder aangevinkt" : " · zonder vinkje toestemming") : "") + (x.status === "afgewezen" ? " (afgewezen)" : ""));   /* B6c */
         var s = pilotRolKeuze(x.rol === "sporter" ? "tester" : x.rol); cel(tr, "").appendChild(s);
         var td = cel(tr, ""); td.style.whiteSpace = "nowrap";
-        td.appendChild(knop("Toestaan", function(b){ gs("pilotZet", x.email, s.value).then(function(r2){ teken(r2); melding(esc(x.email) + " heeft nu " + (r2.live ? "toegang" : "testtoegang") + " als " + esc(PILOT_ROL[s.value]) + "."); }, mislukt(b, "Toestaan")); }));
+        td.appendChild(knop("Toestaan", function(b){ gs("pilotZet", x.email, s.value).then(function(r2){ teken(r2); melding(esc(x.email) + " heeft nu toegang als " + esc(PILOT_ROL[s.value]) + "."); }, mislukt(b, "Toestaan")); }));
         if (x.status === "open"){ td.appendChild(document.createTextNode(" ")); td.appendChild(knop("Afwijzen", function(b){ gs("pilotAfwijzen", x.email).then(teken, mislukt(b, "Afwijzen")); })); }
         ba.appendChild(tr);
       });
@@ -3133,13 +3133,13 @@ toegangTeken = function(o, t){
     }
     /* testers */
     var l = d.querySelector("#pilotLijst"); l.textContent = "";
-    if (!r.pilot.length){ l.textContent = r.live ? "Nog niemand via de app toegang gegeven." : "Nog geen testers toegevoegd in de app."; return; }
+    if (!r.pilot.length){ l.textContent = "Nog niemand via de app toegang gegeven."; return; }
     var tb = document.createElement("table"); tb.className = "tg-t pilot-t";
     tb.innerHTML = "<thead><tr><th>E-mail</th><th>Naam</th><th>Rol in de app</th><th>Toegevoegd</th><th></th></tr></thead>";
     var bd = document.createElement("tbody");
     r.pilot.forEach(function(x){
       var tr = document.createElement("tr");
-      var rol = x.niveau === "hoofd" ? "hoofdtrainer (webapp)" : x.niveau === "trainer" && x.rol === "tester" ? "trainer (webapp)" : PILOT_ROL[x.rol] || x.rol;
+      var rol = x.niveau === "hoofd" ? "hoofdtrainer" : x.niveau === "trainer" && x.rol === "tester" ? "trainer" : PILOT_ROL[x.rol] || x.rol;   /* V13: geen "(webapp)" meer */
       cel(tr, x.email); cel(tr, x.naam || ""); cel(tr, rol); cel(tr, String(x.tijd || "").replace("T", " ") + (x.door ? " door " + x.door : ""));
       cel(tr, "").appendChild(knop("Weghalen", function(b){ gs("pilotWeg", x.email).then(teken, mislukt(b, "Weghalen")); }));
       bd.appendChild(tr);
