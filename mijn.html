@@ -601,16 +601,42 @@ var KFLEX = (function () {
   return { isFlex: isFlex, past: past, wijs: wijs, landGroep: landGroep, tekst: tekst, dagNaam: dagNaam, vrijwillig: vrijwillig };
 })();
 if (typeof module !== 'undefined') module.exports = KFLEX;
+/* ---------- trainingsstatus (23/12/2026): enkel op basis van het verleden – gedeeld door Mijn trainingen en het dashboard ----------
+   status = fitheid (CTL) gisteren − fitheid 28 dagen eerder: > +2 opbouw, < −2 afbouw, anders onderhoud. De planning telt niet mee
+   (vroeger: verwachte fitheid over max. 6 weken = plan × eigen uitvoering). 28 dagen = zelfde weekdag, dus het weekritme stoort niet.
+   kort = de eerste invoer is nog geen 28 dagen oud · leeg = in minstens 2 van de laatste 4 weken niets ingevuld (niet getraind of niet ingevuld: niet te weten). */
+var KSTATUS = (function(){
+  var DAGEN = 28, GRENS = 2, MAX_LEEG = 2;
+  /* ctlOp(n) = fitheid op dag n (of null) · dagen = dagnummers met een invoer · vand = dagnummer van vandaag */
+  function bereken(ctlOp, dagen, vand){
+    var g = vand - 1, nu = ctlOp(g), toen = ctlOp(g - DAGEN), eerste = dagen.length ? Math.min.apply(null, dagen) : null, leeg = 0;
+    if (eerste == null || eerste > g - DAGEN || nu == null || toen == null) return {st: 'kort'};
+    for (var b = 0; b < 4; b++){ var tot = g - 7 * b; if (!dagen.some(function(n){ return n <= tot && n > tot - 7; })) leeg++; }
+    if (leeg >= MAX_LEEG) return {st: 'leeg', leeg: leeg};
+    var dz = nu - toen;
+    return {st: dz > GRENS ? 'op' : dz < -GRENS ? 'af' : 'gelijk', nu: nu, toen: toen, dz: dz, van: g - DAGEN, tot: g};
+  }
+  return {DAGEN: DAGEN, GRENS: GRENS, bereken: bereken};
+})();
+if (typeof module !== 'undefined') module.exports = KSTATUS;
 /* ---------- B7 (22/11/2026, enkel de app): jaarbeeld zoals het dashboard ----------
    D.pj = geplande trainingen van je groep van het hele jaar (API mijnData, trainerslog toegepast). Daarmee: dezelfde koppeling gepland ↔ ingevuld,
-   compliance, fitheid/vermoeidheid/vorm (met fitheid volgens plan) en het vooruitzicht (trainingsstatus) als op het dashboard.
+   compliance, fitheid/vermoeidheid/vorm (met fitheid volgens plan) en het vooruitzicht als op het dashboard; de trainingsstatus kijkt enkel naar het verleden (KSTATUS).
    Zonder D.pj (groep C, of de API gaf het niet) blijven de vroegere blokken (blokVorm, blokWeken) staan. */
 var PMC_WEKEN = 8;
 try { var pw0 = localStorage.getItem('kkykc-mt-pmc'); if (pw0 === '8' || pw0 === '16' || pw0 === '0') PMC_WEKEN = Number(pw0); } catch (e) {}
 function kiesPmc(w){ PMC_WEKEN = w; try { localStorage.setItem('kkykc-mt-pmc', String(w)); } catch (e) {} teken(); var e = document.getElementById('mijnvorm'); if (e) e.scrollIntoView(); }
-function pmcLoop(loads, start, eind){   /* CTL 42 d, ATL 7 d, TSB = CTL − ATL van gisteren (zoals TrainingPeaks en het dashboard) */
-  var ctl = 0, atl = 0, uit = [];
+function pmcLoop(loads, start, eind, s0){   /* CTL 42 d, ATL 7 d, TSB = CTL − ATL van gisteren (zoals TrainingPeaks en het dashboard) */
+  var ctl = s0 ? s0.ctl : 0, atl = s0 ? s0.atl : 0, uit = [];
   for (var n = start; n <= eind; n++){ var tsb = ctl - atl, L = loads[n] || 0; ctl += (L - ctl) / 42; atl += (L - atl) / 7; uit.push({n: n, L: L, ctl: ctl, atl: atl, tsb: tsb}); }
+  return uit;
+}
+/* 23/12/2026: belasting per dag van eind vorig jaar (D.vj, API mijnData), zodat de fitheid op 1 januari niet van 0 vertrekt. Zonder koppeling aan het oude plan. */
+function vorigJaarLoads(){
+  if (!D.vj || !D.vj.length) return {};
+  var l = D.vj.map(function(r){ return {d: r[0], dd: r[1], soort: r[2], afstand: r[3], tijd: r[4], rpe: r[5]}; }), bew = D.logboek, uit = {};
+  D.logboek = l; try { bereidLogboek(); } finally { D.logboek = bew; }
+  l.forEach(function(e){ var n = dnr(e.d); uit[n] = (uit[n] || 0) + (belasting(e, null).l || 0); });
   return uit;
 }
 function somV(a){ return a.reduce(function(s, v){ return s + (v || 0); }, 0); }
@@ -663,7 +689,10 @@ function jaarBeeld(){
   pl.forEach(function(p){ plLoads[p.dn] = (plLoads[p.dn] || 0) + p.tss; });
   var p0 = D.jaar ? Math.round(Date.UTC(Number(D.jaar), 0, 1) / 864e5) : vand;
   var start = Math.min.apply(null, pl.map(function(p){ return p.dn; }).concat([p0]));
-  var reeks = pmcLoop(loads, start, vand), plReeks = pmcLoop(plLoads, start, vand + 13);
+  var vj = vorigJaarLoads(), vjD = Object.keys(vj).map(Number); vjD.forEach(function(n){ loads[n] = (loads[n] || 0) + vj[n]; });
+  var reeks = pmcLoop(loads, Math.min.apply(null, [start].concat(vjD)), vand), s0 = reeks.filter(function(r){ return r.n === start - 1; })[0], plReeks = pmcLoop(plLoads, start, vand + 13, s0);
+  var opDag = {}; reeks.forEach(function(r){ opDag[r.n] = r.ctl; });
+  var status = KSTATUS.bereken(function(n){ return n in opDag ? opDag[n] : null; }, inv.map(function(e){ return e.dn; }).concat(vjD), vand);
   var nu = reeks[reeks.length - 1], gist = reeks[reeks.length - 2] || {ctl: 0, atl: 0};
   /* per week */
   var W = {};
@@ -681,7 +710,7 @@ function jaarBeeld(){
   var compl = {seizoen: som(alle, 'b') ? som(alle, 'u') / som(alle, 'b') : null, u: som(alle, 'u'), b: som(alle, 'b'), nl: som(alle, 'nl'), tc: som(alle, 'tc'),
     vier: som(l4, 'b') ? som(l4, 'u') / som(l4, 'b') : null, u4: som(l4, 'u'), b4: som(l4, 'b'), l1: l1,
     geschrapt: pl.filter(function(p){ return p.s === 'n' && p.dn <= vand; }).length, extra: inv.filter(function(e){ return e.extra; }).length };
-  return {vand: vand, pl: pl, inv: inv, kp: kp, W: W, reeks: reeks, plReeks: plReeks, ctl: nu.ctl, atl: nu.atl, tsb: nu.tsb, ctlG: gist.ctl, atlG: gist.atl, compl: compl, proj: projectieMijn(pl, inv, vand, gist)};
+  return {vand: vand, pl: pl, inv: inv, kp: kp, W: W, start: start, status: status, reeks: reeks, plReeks: plReeks, ctl: nu.ctl, atl: nu.atl, tsb: nu.tsb, ctlG: gist.ctl, atlG: gist.atl, compl: compl, proj: projectieMijn(pl, inv, vand, gist)};
 }
 /* vooruitzicht (projectie() van het dashboard): plan van de komende weken × eigen uitvoering van de laatste 28 dagen */
 function projectieMijn(pl, inv, vand, gist){
@@ -699,28 +728,51 @@ function projectieMijn(pl, inv, vand, gist){
 function pctT(x){ return x == null || !isFinite(x) ? '–' : Math.round(x * 100) + ' %'; }
 function complPilM(x, uitleg){ return '<span class="pil ' + (x == null ? 'p-grijs' : x >= 0.9 ? 'p-ok' : x >= 0.6 ? 'p-warn' : 'p-bad') + '"' + (uitleg ? ' title="' + esc(uitleg) + '"' : '') + '>' + pctT(x) + '</span>'; }
 
-/* ---- trainingsstatus ---- */
-/* E1: status (opbouw/onderhoud/afbouw) ook voor de home – [pil, woord, eerste zin, kleur] */
-function statusVan(p){ var dz = p.zo - p.nu; return dz > 2 ? ['p-ok', 'opbouw', 'Je bouwt fitheid op.', 'ok'] : dz < -2 ? ['p-bad', 'afbouw', 'Je fitheid daalt.', 'bad'] : ['p-warn', 'onderhoud', 'Je houdt je fitheid op peil, maar bouwt niet verder op.', 'warn']; }
+/* ---- trainingsstatus (23/12/2026: enkel het verleden, KSTATUS uit status_kern.js); het vooruitzicht met de planning staat er apart onder ---- */
+/* E1: ook voor de home – [pil, woord, eerste zin, kleur] */
+function statusVan(s){
+  return {op: ['p-ok', 'opbouw', 'De laatste 4 weken bouwde je fitheid op.', 'ok'], af: ['p-bad', 'afbouw', 'De laatste 4 weken daalde je fitheid.', 'bad'],
+    gelijk: ['p-warn', 'onderhoud', 'De laatste 4 weken bleef je fitheid op peil.', 'warn'],
+    leeg: ['p-grijs', 'te weinig gegevens', 'In ' + s.leeg + ' van de laatste 4 weken vulde je niets in. Vul je trainingen aan, dan zie je hier je status.', 'mu'],
+    kort: ['p-grijs', 'te weinig gegevens', 'Je status verschijnt zodra je 4 weken trainingen ingevuld hebt.', 'mu']}[s.st];
+}
 function blokStatus(J){
-  var p = J.proj, h = '<h2>Mijn trainingsstatus</h2>';
-  if (!p) return h + '<p class="mu">Nog te weinig ingevulde trainingen of planning om je trainingsstatus te berekenen (ingevulde trainingen in de laatste 4 weken en minstens 2 weken planning vooruit nodig).</p>';
-  var wk = Math.round(p.H / 7), dz = p.zo - p.nu, st = statusVan(p);
-  var t = st[2] + ' Je deed de laatste 4 weken ' + pctT(p.r) + ' van de geplande belasting. Train je zo verder, dan gaat je fitheid de komende ' + wk + ' weken van ' + fmt(p.nu, 0) + ' naar ' + fmt(p.zo, 0) + '.';
+  var s = J.status, st = statusVan(s), h = '<h2>Mijn trainingsstatus</h2>', pil = '<span class="pil ' + st[0] + '" style="font-size:15px">' + st[1] + '</span>';
+  if (s.st === 'leeg' || s.st === 'kort') h += '<p>' + pil + '</p><p class="mu">' + esc(st[2]) + '</p>';
+  else {
+    var t = st[2] + ' Ze ging van ' + fmt(s.toen, 0) + ' (' + ddmm(s.van) + ') naar ' + fmt(s.nu, 0) + ' (gisteren).';
+    if (s.st === 'af') t += ' Na een rustweek, bij ziekte of vlak voor een wedstrijd is dat normaal.';
+    h += '<div class="tegels">' +
+      '<div class="tegel"><div class="k">Status</div><div class="v">' + pil + '</div><div class="f">laatste 4 weken</div></div>' +
+      '<div class="tegel"><div class="k">Fitheid nu</div><div class="v">' + fmt(s.nu, 0) + '</div><div class="f">gisteren</div></div>' +
+      '<div class="tegel"><div class="k">4 weken eerder</div><div class="v">' + fmt(s.toen, 0) + '</div><div class="f">' + ddmm(s.van) + '</div></div>' +
+      '<div class="tegel"><div class="k">Verschil</div><div class="v">' + (s.dz > 0 ? '+' : '') + fmt(s.dz, 1) + '</div><div class="f">punten fitheid</div></div></div>' +
+      '<div class="dag" style="border-left:4px solid var(--' + st[3] + ')">' + esc(t) + '</div>';
+  }
+  h += '<details class="ex"><summary>Wat betekent dit?</summary><ul>' +
+    '<li>Je status kijkt enkel naar wat je zelf deed en invulde, niet naar de planning.</li>' +
+    '<li><b style="display:inline">Fitheid</b> is je gemiddelde trainingsbelasting van de laatste 6 weken. Ze stijgt als je regelmatig traint en daalt als je minder traint.</li>' +
+    '<li><b style="display:inline">Opbouw</b>: je fitheid steeg in 4 weken meer dan 2 punten. Zo word je op termijn sterker en sneller.</li>' +
+    '<li><b style="display:inline">Onderhoud</b>: je fitheid bleef ongeveer gelijk (binnen 2 punten). Je verliest niets, maar je lichaam krijgt ook geen extra prikkel om beter te worden.</li>' +
+    '<li><b style="display:inline">Afbouw</b>: je fitheid daalde meer dan 2 punten. Duurt het lang en was het niet de bedoeling, bespreek het dan met je trainer.</li>' +
+    '<li>Vul altijd je RPE en duur in. Ontbreken ze, dan wordt de belasting van die training geschat (uit het plan of een typische waarde).</li></ul></details>';
+  return h + blokVooruit(J);
+}
+/* vooruitzicht: wél met de planning (max. 6 weken) */
+function blokVooruit(J){
+  var p = J.proj, h = '<h2>Vooruitzicht</h2>';
+  if (!p) return h + '<p class="mu">Nog geen vooruitzicht: daarvoor zijn ingevulde trainingen en minstens 2 weken planning vooruit nodig.</p>';
+  var wk = Math.round(p.H / 7), dz = p.zo - p.nu;
+  var t = 'Je deed de laatste 4 weken ' + pctT(p.r) + ' van de geplande belasting. Train je zo verder, dan gaat je fitheid de komende ' + wk + ' weken van ' + fmt(p.nu, 0) + ' naar ' + fmt(p.zo, 0) + '.';
   if (dz <= 2) t += ' Met één training per week extra kom je op ' + fmt(p.extra, 0) + (p.plan > p.zo + 1 ? ', als je het schema volledig volgt op ' + fmt(p.plan, 0) : '') + '.';
   if (p.plan < p.nu - 2) t += ' Ook het schema zelf plant de komende weken minder belasting (fitheid volgens plan ' + fmt(p.plan, 0) + '): dat is meestal bewust, bv. een rustweek of de aanloop naar een wedstrijd.';
   h += '<div class="tegels">' +
-    '<div class="tegel"><div class="k">Status</div><div class="v"><span class="pil ' + st[0] + '" style="font-size:15px">' + st[1] + '</span></div><div class="f">komende ' + wk + ' weken</div></div>' +
-    '<div class="tegel"><div class="k">Fitheid nu</div><div class="v">' + fmt(p.nu, 0) + '</div><div class="f">gisteren</div></div>' +
-    '<div class="tegel"><div class="k">Zo verder</div><div class="v">' + fmt(p.zo, 0) + '</div><div class="f">plan × ' + fmt(p.r, 2) + '</div></div>' +
+    '<div class="tegel"><div class="k">Zo verder</div><div class="v">' + fmt(p.zo, 0) + '</div><div class="f">over ' + wk + ' weken · plan × ' + fmt(p.r, 2) + '</div></div>' +
     '<div class="tegel"><div class="k">Volgens plan</div><div class="v">' + fmt(p.plan, 0) + '</div><div class="f">100 % van het schema</div></div>' +
     '<div class="tegel"><div class="k">+1 training/week</div><div class="v">' + fmt(p.extra, 0) + '</div><div class="f">+' + fmt(p.perSes, 0) + ' belasting per week</div></div></div>';
-  h += '<div class="dag" style="border-left:4px solid var(--' + st[3] + ')">' + esc(t) + '</div>';
+  h += '<div class="dag">' + esc(t) + '</div>';
   h += '<details class="ex"><summary>Wat betekent dit?</summary><ul>' +
-    '<li><b style="display:inline">Fitheid</b> is je gemiddelde trainingsbelasting van de laatste 6 weken. Ze stijgt als je regelmatig traint en daalt als je minder traint.</li>' +
-    '<li><b style="display:inline">Opbouw</b>: je fitheid stijgt meer dan 2 punten. Zo word je op termijn sterker en sneller.</li>' +
-    '<li><b style="display:inline">Onderhoud</b>: je fitheid blijft ongeveer gelijk (binnen 2 punten). Je verliest niets, maar je lichaam krijgt ook geen extra prikkel om beter te worden.</li>' +
-    '<li><b style="display:inline">Afbouw</b>: je fitheid daalt meer dan 2 punten. Na een drukke periode, bij ziekte of vlak voor een wedstrijd is dat normaal; duurt het lang, bespreek het dan met je trainer.</li>' +
+    '<li>Het vooruitzicht is een schatting met de planning van je groep. Het verandert je status niet.</li>' +
     '<li><b style="display:inline">Zo verder</b> = de geplande trainingen van de komende weken × wat jij de laatste 4 weken van het plan deed (' + fmt(p.r, 2) + '). <b style="display:inline">+1 training/week</b> = daarbovenop één training zoals jouw gemiddelde (' + fmt(p.perSes, 0) + ').</li>' +
     '<li>Fitheid meet belasting, geen prestatie. Rust hoort erbij: wie altijd maximaal belast, wordt moe in plaats van sterker.</li></ul></details>';
   return h;
@@ -729,7 +781,7 @@ function blokStatus(J){
 /* ---- fitheid, vermoeidheid en vorm: dezelfde grafiek als het dashboard (pmcGrafiek), breedte = beschikbare plaats.
    Verschil: vormschaal minstens ±40 (dashboard ±30), zodat de rode zone onder −30 altijd te zien is; grenzen −10 en −30 staan erbij. ---- */
 function pmcSvg(J){
-  var vand = J.vand, tot = vand + 13, van = PMC_WEKEN ? Math.min(vand - 7 * PMC_WEKEN, tot - 27) : J.reeks[0].n;
+  var vand = J.vand, tot = vand + 13, van = PMC_WEKEN ? Math.min(vand - 7 * PMC_WEKEN, tot - 27) : J.start;
   var R = J.reeks.filter(function(r){ return r.n >= van; }), P = J.plReeks.filter(function(r){ return r.n >= van && r.n <= tot; });
   if (!R.length) return '<p class="mu">Geen gegevens.</p>';
   var bw0 = document.getElementById('inhoud'), W = Math.round(Math.max(340, Math.min(900, ((bw0 && bw0.clientWidth) || 672) - 32)));
@@ -866,7 +918,7 @@ function mtHomeVolgende(){
 }
 function mtHomeStatus(){
   var J = MT_J;
-  if (J && J.proj){ var st = statusVan(J.proj); return mtKaart('status', 'Trainingsstatus', '<div class="v"><span class="pil ' + st[0] + '" style="font-size:15px">' + st[1] + '</span></div><div>' + esc(st[2]) + '</div>'); }
+  if (J){ var st = statusVan(J.status); return mtKaart('status', 'Trainingsstatus', '<div class="v"><span class="pil ' + st[0] + '" style="font-size:15px">' + st[1] + '</span></div><div>' + esc(st[2]) + '</div>'); }
   var r = null; if (!J){ try { r = vormReeks(); } catch (e) { r = null; } }
   if (r){ var vand = dnr(D.vandaag), nu = r.filter(function(x){ return x.n === vand; })[0] || r[r.length - 1], tt = tsbTxt(nu.tsb);
     return mtKaart('status', 'Vorm vandaag', '<div class="v"><span class="pil ' + tt[0] + '" style="font-size:15px">' + fmt(nu.tsb, 0) + ' · ' + tt[1] + '</span></div>'); }

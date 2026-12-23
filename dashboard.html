@@ -349,7 +349,19 @@ async function bewaarControle(){
   S.ctl.bijgewerkt = new Date().toISOString();
   try { await gs("bewaarControle", S.jaar, JSON.parse(JSON.stringify(S.ctl))); return "db"; } catch(e){ return "fout: "+(e?.message||e?.code||e); }
 }
-const ctlKey = c => c.cel+"|"+c.probleem+"|"+(S.sigVan[c.cel]||"");
+const ctlId = cel => (S.idVan||{})[cel] || cel;   /* 22/12: sporter|datum|inhoud */
+const ctlKey = c => ctlId(c.cel)+"#"+c.probleem;
+function ctlOmzetten(){   /* 22/12: oude sleutels (celadres) → sporter|datum|inhoud; enkel bij één eenduidige plaats */
+  const per = {}, oud = /^[^|]+![A-Z]+\d+$/; let n = 0;
+  for (const [cel, sig] of Object.entries(S.sigVan)) (per[cel.slice(0, cel.lastIndexOf("!"))+"\u0000"+sig] ||= []).push(cel);
+  const plaats = (cel, sig) => S.sigVan[cel] === sig ? cel : ((L => L.length === 1 ? L[0] : null)(per[cel.slice(0, cel.lastIndexOf("!"))+"\u0000"+sig] || []));
+  for (const [k, v] of Object.entries(S.ctl.cel)){ if (!oud.test(k) || !v || !v.sig) continue;
+    const c = plaats(k, v.sig); if (!c) continue; const id = S.idVan[c]; if (!S.ctl.cel[id]) S.ctl.cel[id] = {...v, cel:c}; delete S.ctl.cel[k]; n++; }
+  for (const [k, v] of Object.entries(S.ctl.ok)){ const i = k.indexOf("|"); if (i < 0 || !v || v.probleem == null) continue;
+    const cel = k.slice(0, i), pre = cel+"|"+v.probleem+"|"; if (!oud.test(cel) || !k.startsWith(pre)) continue;
+    const c = plaats(cel, k.slice(pre.length)); if (!c) continue; const nk = S.idVan[c]+"#"+v.probleem; if (!S.ctl.ok[nk]) S.ctl.ok[nk] = {...v, cel:c}; delete S.ctl.ok[k]; n++; }
+  return n;
+}
 
 /* ============================== 0. verbinding met de server (Apps Script) ============================== */
 /* 11/11/2026: soms komt er geen antwoord van Google op een serveraanroep (de uitvoering start niet en de pagina bleef hangen op
@@ -694,7 +706,7 @@ function lichaamsdelen(lijst){
   return [...d];
 }
 function leesLogboek(){
-  const D = S.meta.drempels, jaar = S.jaar, invoer = [], controle = [], warn = [], negeerd = [], notities = []; S.sigVan = {};
+  const D = S.meta.drempels, jaar = S.jaar, invoer = [], controle = [], warn = [], negeerd = [], notities = []; S.sigVan = {}; S.idVan = {}; S.celVan = {};
   const gev = {}; Object.entries(S.meta.gevoel_schaal).forEach(([k,v]) => gev[/^[\x00-\x7f]*$/.test(k)?k.toUpperCase():k] = v);
   for (const [naam, groep] of Object.entries(S.log?.groepVan || S.meta.sporters)){
     const tekst = S.log?.bladen?.[naam];
@@ -733,9 +745,9 @@ function leesLogboek(){
         continue; }
       const cel = `${naam}!${colLetter(c)}${(b.rijen.soort ?? b.start)+1}`;
       const ruwTxt = Object.entries(ruw).filter(([k,v])=>v).map(([k,v])=>k+": "+v).join(" · ");
-      S.sigVan[cel] = ruwTxt;
+      S.sigVan[cel] = ruwTxt; const cid0 = naam+"|"+jaar+"-"+String(b.maand).padStart(2,"0")+"-"+String(dag).padStart(2,"0")+"|"+ruwTxt; let cid = cid0; for (let k = 2; S.celVan[cid]; k++) cid = cid0+"|"+k; S.idVan[cel] = cid; S.celVan[cid] = cel;   /* 22/12 (zelfde invoer 2x op een dag: volgnummer) */
       // beslissing uit ‘Te controleren’ geldt enkel zolang de cel dezelfde inhoud heeft (kolommen kunnen verschuiven)
-      let cor = S.ctl.cel[cel]; if (!cor || (cor.sig && cor.sig !== ruwTxt)) cor = {};
+      let cor = S.ctl.cel[cid] || S.ctl.cel[cel]; if (!cor || (cor.sig && cor.sig !== ruwTxt)) cor = {};
       if (cor.negeer){ negeerd.push({sporter:naam, groep, cel, waarde:ruwTxt}); continue; }
       let n;
       if (cor.datum) n = dnIso(cor.datum);
@@ -895,9 +907,43 @@ function belastingInvoer(e){
   const [r,k] = soortRpe(e.soort, e.cat);
   return {l: mi/60*tssUur(r), bron:"soort", f:`geen RPE: ${fmt(mi,0)} min × ${fmt(tssUur(r),0)} TSS/u (typische RPE ${fmt(r,1)} voor ${k})${sch}`};
 }
-function pmc(loads, start, eind){
+/* ---------- trainingsstatus (23/12/2026): enkel op basis van het verleden – gedeeld door Mijn trainingen en het dashboard ----------
+   status = fitheid (CTL) gisteren − fitheid 28 dagen eerder: > +2 opbouw, < −2 afbouw, anders onderhoud. De planning telt niet mee
+   (vroeger: verwachte fitheid over max. 6 weken = plan × eigen uitvoering). 28 dagen = zelfde weekdag, dus het weekritme stoort niet.
+   kort = de eerste invoer is nog geen 28 dagen oud · leeg = in minstens 2 van de laatste 4 weken niets ingevuld (niet getraind of niet ingevuld: niet te weten). */
+var KSTATUS = (function(){
+  var DAGEN = 28, GRENS = 2, MAX_LEEG = 2;
+  /* ctlOp(n) = fitheid op dag n (of null) · dagen = dagnummers met een invoer · vand = dagnummer van vandaag */
+  function bereken(ctlOp, dagen, vand){
+    var g = vand - 1, nu = ctlOp(g), toen = ctlOp(g - DAGEN), eerste = dagen.length ? Math.min.apply(null, dagen) : null, leeg = 0;
+    if (eerste == null || eerste > g - DAGEN || nu == null || toen == null) return {st: 'kort'};
+    for (var b = 0; b < 4; b++){ var tot = g - 7 * b; if (!dagen.some(function(n){ return n <= tot && n > tot - 7; })) leeg++; }
+    if (leeg >= MAX_LEEG) return {st: 'leeg', leeg: leeg};
+    var dz = nu - toen;
+    return {st: dz > GRENS ? 'op' : dz < -GRENS ? 'af' : 'gelijk', nu: nu, toen: toen, dz: dz, van: g - DAGEN, tot: g};
+  }
+  return {DAGEN: DAGEN, GRENS: GRENS, bereken: bereken};
+})();
+if (typeof module !== 'undefined') module.exports = KSTATUS;
+function vjInvoer(s){   /* laatste maanden van het vorige jaar (server): enkel voor de belasting per dag */
+  const D = S.meta.drempels;
+  return ((S.log && S.log.vj && S.log.vj[s]) || []).map(([d, dd, soort, afstand, tijd, rpe]) => {
+    const e = {dn:dnIso(d), dd, soort:soort||"", km:num(afstand||""), min:parseTijd(tijd||"")[0]}, r = num(rpe||"");
+    if (!(e.km > 0)) e.km = null; if (e.min!=null && !(e.min>=D.tijd_min && e.min<=D.tijd_max)) e.min = null;
+    e.cat = e.soort ? categorie(e.soort) : e.km ? S.meta.lege_soort_met_afstand : "onbekend"; e.rpe = r!=null && r>=0 && r<=10 ? r : null;
+    e.load = belastingInvoer(e).l || 0; return e; });
+}
+function statusHtml(x){
+  const s = x.status;
+  if (s.st==="kort") return `<p class="muted">Trainingsstatus: te weinig gegevens (de eerste invoer is nog geen 4 weken oud).</p>`;
+  if (s.st==="leeg") return `<p class="muted">Trainingsstatus: te weinig gegevens (in ${s.leeg} van de laatste 4 weken niets ingevuld).</p>`;
+  const [cls,lab] = {op:["p-ok","stijgend"], af:["p-bad","dalend"], gelijk:["p-warn","onderhoud"]}[s.st];
+  return `<div class="melding"><span class="pil ${cls}">${lab}</span> Fitheid (CTL) laatste 4 weken: ${fmt(s.toen,0)} (${ddmm(s.van)}) → ${fmt(s.nu,0)} (${ddmm(s.tot)}), verschil ${s.dz>0?"+":""}${fmt(s.dz,1)}.</div>
+   <div class="f">Enkel wat uitgevoerd en ingevuld is, zonder planning. Stijgend = meer dan 2 punten erbij, dalend = meer dan 2 punten gezakt.</div>`;
+}
+function pmc(loads, start, eind, s0){
   // CTL = 42-daags exp. gemiddelde, ATL = 7-daags, TSB = CTL − ATL van gisteren (zoals TrainingPeaks)
-  let ctl=0, atl=0; const out = [];
+  let ctl = s0 ? s0.ctl : 0, atl = s0 ? s0.atl : 0; const out = [];
   for (let n=start;n<=eind;n++){ const tsb = ctl-atl; const L = loads[n]||0; ctl += (L-ctl)/42; atl += (L-atl)/7; out.push({dn:n, L, ctl, atl, tsb}); }
   return out;
 }
@@ -941,7 +987,9 @@ function invullersHtml(groepen){
 }
 function herbereken(){
   if (!S.meta) return;
-  const {invoer, controle, warn, negeerd, notities} = S.log ? leesLogboek() : {invoer:[], controle:[], warn:[], negeerd:[], notities:[]};
+  let ll = S.log ? leesLogboek() : {invoer:[], controle:[], warn:[], negeerd:[], notities:[]};
+  if (S.log && ctlOmzetten()) ll = leesLogboek();   /* 22/12: oude beslissingen omgezet → opnieuw toepassen */
+  const {invoer, controle, warn, negeerd, notities} = ll;
   pasLedenToe(invoer, controle, notities);
   const {kop, extra} = koppel(invoer, controle);
   const okLijst = [], open = controle.filter(c => { const o = S.ctl.ok[ctlKey(c)]; if (o){ okLijst.push({...c, beslissing:o}); return false; } return true; });
@@ -957,7 +1005,9 @@ function herbereken(){
     const loads = {}, plLoads = {};
     inv.forEach(e => loads[e.dn] = (loads[e.dn]||0) + e.load);
     S.plan.filter(p=>p.groep===g).forEach(p => plLoads[p.dn] = (plLoads[p.dn]||0) + p.tss);
-    const reeks = pmc(loads, jaarStart, VANDAAG), plReeks = pmc(plLoads, jaarStart, VANDAAG+13);
+    const vj = vjInvoer(s); vj.forEach(e => loads[e.dn] = (loads[e.dn]||0) + e.load);
+    const reeks = pmc(loads, Math.min(jaarStart, ...vj.map(e=>e.dn)), VANDAAG), plReeks = pmc(plLoads, jaarStart, VANDAAG+13, reeks.find(r=>r.dn===jaarStart-1));
+    const opDag = new Map(reeks.map(r=>[r.dn, r.ctl])), status = KSTATUS.bereken(n => opDag.has(n) ? opDag.get(n) : null, inv.concat(vj).map(e=>e.dn), VANDAAG);
     const laatst = reeks[reeks.length-1] || {ctl:0,atl:0,tsb:0}, gist = reeks[reeks.length-2] || {ctl:0,atl:0};
     const plOk = p => !p.geschrapt && p.dn<VANDAAG || (p.dn===VANDAAG && kp.some(k=>k.dn===VANDAAG && k.cel===p.cel));
     const wk7 = reeks[reeks.length-8];
@@ -991,7 +1041,7 @@ function herbereken(){
     const recW = wkn(hw-FQ.recent, hw-1), basW = wkn(hw-FQ.recent-FQ.basis, hw-FQ.recent-1);
     const freq = {recW, basW, recent: recW.length ? sum(recW.map(w=>perW[w]||0))/recW.length : null, basis: basW.length ? sum(basW.map(w=>perW[w]||0))/basW.length : null,
       acwr: Math.max(0, ...recW.map(w=>weken[w]?.acwr||0))};
-    sp[s] = {s, g, inv, kp, W, weken, reeks, plReeks, ctl:laatst.ctl, atl:laatst.atl, tsb:laatst.tsb, ctlG:gist.ctl, atlG:gist.atl, plOk, ramp: wk7 ? laatst.ctl-wk7.ctl : null,
+    sp[s] = {s, g, inv, kp, W, weken, jaarStart, status, reeks, plReeks, ctl:laatst.ctl, atl:laatst.atl, tsb:laatst.tsb, ctlG:gist.ctl, atlG:gist.atl, plOk, ramp: wk7 ? laatst.ctl-wk7.ctl : null,
       compl: tot("beoordeeld") ? tot("uitgevoerd")/tot("beoordeeld") : null, uitg:tot("uitgevoerd"), beo:tot("beoordeeld"),
       compl4: b4 ? u4/b4 : null, u4, b4, compl1: l1[0]?.compl ?? null, l1:l1[0],
       gemist:tot("gemist"), nl:tot("nl"), extra:extra.filter(e=>e.sporter===s).length,
@@ -1986,11 +2036,11 @@ function koppelActies(el, lijst){
 }
 async function pasToe(c, a, waarde){
   a = {...a, lbl:a.lbl.replace(/…$/,"")};
-  const nu = new Date().toISOString(), meta = {sporter:c.sporter, probleem:c.probleem, waarde:c.waarde, beslissing:a.lbl+(waarde!=null&&a.invoer?`: ${waarde}`:""), t:nu};
+  const nu = new Date().toISOString(), meta = {sporter:c.sporter, cel:c.cel, probleem:c.probleem, waarde:c.waarde, beslissing:a.lbl+(waarde!=null&&a.invoer?`: ${waarde}`:""), t:nu};
   if (a.id==="ok") S.ctl.ok[ctlKey(c)] = meta;
   else if (a.id==="soort") S.ctl.soorten[a.soort.trim().toLowerCase()] = a.cat;
   else {
-    const cor = S.ctl.cel[c.cel] = {...(S.ctl.cel[c.cel]||{}), ...meta, sig:S.sigVan[c.cel]||""};
+    const ck = ctlId(c.cel), cor = S.ctl.cel[ck] = {...(S.ctl.cel[ck]||S.ctl.cel[c.cel]||{}), ...meta, sig:S.sigVan[c.cel]||""}; if (ck !== c.cel) delete S.ctl.cel[c.cel];   /* 22/12 */
     if (a.id==="negeer") cor.negeer = true;
     else if (a.id==="datum") cor.datum = waarde ?? a.waarde;
     else if (a.id==="cat"){ cor.cat = a.cat; if (a.kmOk) cor.kmOk = true; }
@@ -2013,12 +2063,12 @@ function renderControle(){
   const A = S.afgeleid;
   const w = (S.meta.waarschuwingen||[]).concat(A.warn);
   const B = [];
-  for (const [cel,c] of Object.entries(S.ctl.cel)) B.push({soort:"cel", sleutel:cel, sporter:c.sporter, cel, probleem:c.probleem, beslissing:c.beslissing, t:c.t, verlopen: c.sig && S.sigVan[cel]!=null && S.sigVan[cel]!==c.sig});
-  for (const [k,o] of Object.entries(S.ctl.ok)) B.push({soort:"ok", sleutel:k, sporter:o.sporter, cel:k.split("|")[0], probleem:o.probleem, beslissing:o.beslissing, t:o.t, verlopen: !A.okLijst.some(c=>ctlKey(c)===k)});
+  for (const [cel,c] of Object.entries(S.ctl.cel)) B.push({soort:"cel", sleutel:cel, sporter:c.sporter, cel:(S.celVan||{})[cel] || c.cel || cel, probleem:c.probleem, beslissing:c.beslissing, t:c.t, verlopen: !(S.celVan||{})[cel] && !(c.sig && S.sigVan[cel]===c.sig)});   /* 22/12 */
+  for (const [k,o] of Object.entries(S.ctl.ok)) B.push({soort:"ok", sleutel:k, sporter:o.sporter, cel:(S.celVan||{})[k.slice(0, k.lastIndexOf("#"))] || o.cel || k.split("|")[0], probleem:o.probleem, beslissing:o.beslissing, t:o.t, verlopen: !A.okLijst.some(c=>ctlKey(c)===k)});
   for (const [s,cat] of Object.entries(S.ctl.soorten)) B.push({soort:"soort", sleutel:s, sporter:"alle sporters", cel:"–", probleem:`soort ‘${s}’`, beslissing:`telt als ${cat}`, t:S.ctl.bijgewerkt});
   B.sort((a,b)=>String(b.t||"").localeCompare(String(a.t||"")));
   $("#app").innerHTML = `<h2>Te controleren (${A.controle.length})</h2>
-   <p class="muted">Deze invoeren zijn niet geraden: ze tellen niet (of maar deels) mee. Kies een voorgestelde actie: de cijfers worden meteen herberekend en de keuze wordt bewaard (enkel voor jou). De Sheet zelf verandert niet; de beste oplossing blijft dat de sporter de cel corrigeert (link in de laatste kolom, of kopieer een bericht). Een keuze vervalt vanzelf als de cel in de Sheet verandert.</p>
+   <p class="muted">Deze invoeren zijn niet geraden: ze tellen niet (of maar deels) mee. Kies een voorgestelde actie: de cijfers worden meteen herberekend en de keuze wordt bewaard (enkel voor jou). De Sheet zelf verandert niet; de beste oplossing blijft dat de sporter de cel corrigeert (link in de laatste kolom, of kopieer een bericht). Een keuze blijft gelden als de invoer in de Sheet verschuift (nieuwe kolom, andere rij) en vervalt pas als de sporter de invoer zelf wijzigt.</p>
    ${A.controle.length?controleTabel(A.controle, true):`<div class="leeg">Niets meer te controleren.</div>`}
    <h2>Behandeld (${B.length})</h2>
    ${B.length?`<div class="scroll"><table><thead><tr><th>Wanneer</th><th>Sporter</th><th>Probleem</th><th>Beslissing</th><th>Cel</th><th></th></tr></thead><tbody>${B.map((b,i)=>`<tr><td class="muted">${b.t?esc(new Date(b.t).toLocaleString("nl-BE",{dateStyle:"short",timeStyle:"short"})):"–"}</td><td><b>${esc(b.sporter)}</b></td><td>${esc(b.probleem||"")}</td><td>${esc(b.beslissing||"")}${b.verlopen?` <span class="pil p-grijs" title="De cel in de Sheet is intussen gewijzigd of het probleem is opgelost; deze keuze wordt niet meer toegepast.">vervallen</span>`:""}</td><td class="muted">${esc(b.cel)}</td><td class="act"><button type="button" class="zacht" data-ongedaan="${i}">Ongedaan maken</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Nog geen beslissingen.</p>`}
@@ -2061,6 +2111,7 @@ function renderUitleg(){
     ["Testen en wedstrijden", "Testtijden uit de Google Sheet ‘Tijden 2km-test’ (bladen ‘Uitslagen …’, 200 m-blad met ‘200m’ in de naam), bij Logboek vernieuwen. Wedstrijdresultaten live uit de Google Sheet ‘Wedstrijdresultaten KKYKC’ (alle seizoenen; tabblad Wedstrijden). Naamkoppeling en extra leden (zonder logboek) in Code.gs › prestatie › namen."],
     ["Bereik per doel", "Per geplande training telt het doel uit het schema (kolom Doel, KX; wedstrijden niet). Zonder doelen (oud schema) het oude type: sprint = TMAX of ‘start’ (niet ‘startactivatie’) · intervallen = ≥ 5 min T3+T4 · duur = overige water · kracht/core/lopen-fietsen uit het landtype. Bereik = actieve sporters die het type ≥ 1× per 2 weken kregen (laatste 8 weken). Verwacht bereik komende 4 weken = Σ kans dat de sporter op dat moment komt."],
     ["Testperiode", "Twee opeenvolgende 2 km-tests (14–140 dagen). Trainingen/week en TSS/week uit het logboek; verbetering = (vorige − nieuwe tijd) / vorige tijd. Telt mee in de clubvergelijking als ≥ 60% van de weken gelogd is."],
+    ["Trainingsstatus", "CTL van gisteren − CTL 28 dagen eerder: > +2 stijgend (sporter: opbouw), < −2 dalend (afbouw), anders onderhoud. De planning telt niet mee. Te weinig gegevens: eerste invoer < 4 weken oud, of in ≥ 2 van de laatste 4 weken niets ingevuld. Begin van het jaar: CTL en ATL lopen door met de laatste 168 dagen van het vorige logboek."],
     ["Vooruitzicht CTL", "Max. 6 weken vooruit met de geplande TSS van de groep: zo verder = plan × eigen uitvoering van de laatste 28 dagen; +1 training = daarbovenop de eigen gemiddelde TSS per training, 1× per week."],
     ["Acties bij Te controleren", "Per probleem voorgestelde acties: datum verplaatsen, soort als water/land laten tellen (voor alle invoer met die soort), categorie kiezen, duur/afstand/RPE invullen, toch meetellen, of niet meetellen. Bewaard in de privéruimte van de database (enkel jij), toegepast bij elke herberekening; de Sheet verandert niet. Een keuze per cel vervalt als de inhoud van de cel verandert. Ongedaan maken kan onder ‘Behandeld’."],
     ["Te controleren", "Ongeldige of toekomstige datum, invoer één dag naast een niet-afgewerkte training (verkeerde datum?), dubbele invoer, onbekende of ontbrekende soort, onleesbare of onlogische tijd, snelheid op het water buiten 3–17 km/u, RPE buiten 0–10."],
@@ -2287,7 +2338,6 @@ function projectieHtml(x){
   const p = projectie(x);
   if (!p) return `<p class="muted">Vooruitzicht: te weinig logboek of planning om te berekenen.</p>`;
   const wk = Math.round(p.H/7), dz = p.zo-p.nu;
-  const [cls,lab] = dz>2 ? ["p-ok","stijgend"] : dz<-2 ? ["p-bad","dalend"] : ["p-warn","onderhoud"];
   let t = dz < 1
     ? `Met je huidige trainingslast (${pct(p.r)} van de geplande belasting, laatste 4 weken) stijgt je fitheid de komende ${wk} weken niet: CTL ${fmt(p.nu,0)} → ${fmt(p.zo,0)}. Met één training per week extra kom je op ${fmt(p.extra,0)}; volgens het schema op ${fmt(p.plan,0)}.`
     : `Met je huidige trainingslast (${pct(p.r)} van de geplande belasting, laatste 4 weken) stijgt je fitheid de komende ${wk} weken van ${fmt(p.nu,0)} naar ${fmt(p.zo,0)}. Met één training per week extra kom je op ${fmt(p.extra,0)}.`;
@@ -2297,7 +2347,7 @@ function projectieHtml(x){
     <div class="tile"><div class="k">Zo verder (${wk} w)</div><div class="v">${fmt(p.zo,0)}</div><div class="f">plan × ${fmt(p.r,2)} (eigen uitvoering 4 w)</div></div>
     <div class="tile"><div class="k">Volgens plan</div><div class="v">${fmt(p.plan,0)}</div><div class="f">100% van het schema</div></div>
     <div class="tile"><div class="k">+1 training/week</div><div class="v">${fmt(p.extra,0)}</div><div class="f">+${fmt(p.perSes,0)} TSS per week</div></div></div>
-   <div class="melding"><span class="pil ${cls}">${lab}</span> ${esc(t)}</div>
+   <div class="melding">${esc(t)}</div>
    <div class="f">Zo verder = geplande TSS van de komende dagen × (uitgevoerde TSS / geplande TSS van de laatste 28 dagen = ${fmt(p.r,2)}). +1 training = daarbovenop gemiddeld ${fmt(p.perSes,0)} TSS (= jouw gemiddelde per training) per week. CTL is trainingsbelasting, geen prestatie: wie niet meer belasting opbouwt, krijgt geen extra prikkel om sneller te worden.</div>`;
 }
 function clubBoodschap(x){
@@ -2310,7 +2360,7 @@ function clubBoodschap(x){
 }
 
 function progressieHtml(x){
-  let h = `<h3>Vooruitzicht fitheid</h3>${projectieHtml(x)}`;
+  let h = `<h3>Trainingsstatus</h3>${statusHtml(x)}<h3>Vooruitzicht fitheid (met de planning)</h3>${projectieHtml(x)}`;
   if (!S.prest){ return h + `<h3>Testen en wedstrijden</h3><div class="melding">Nog geen test- of wedstrijdgegevens op dit toestel. Klik op <b>Logboek vernieuwen</b> (testtijden komen mee uit de Google Sheet).</div>`; }
   const pv = prestatiesVan(x.s), grens = PR().a_grens_2km_s;
   h += `<h3>Testen</h3>`;
@@ -2883,7 +2933,7 @@ async function downloadExcel(){
     i++;
   }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Week per sporter");
-  const dag = []; for (const x of Object.values(A.sp)) if (x.inv.length) x.reeks.forEach(r=>dag.push({Sporter:x.s, Datum:isoDn(r.dn), TSS:Math.round(r.L*10)/10, CTL:Math.round(r.ctl*10)/10, ATL:Math.round(r.atl*10)/10, TSB:Math.round(r.tsb*10)/10}));
+  const dag = []; for (const x of Object.values(A.sp)) if (x.inv.length) x.reeks.filter(r=>r.dn>=x.jaarStart).forEach(r=>dag.push({Sporter:x.s, Datum:isoDn(r.dn), TSS:Math.round(r.L*10)/10, CTL:Math.round(r.ctl*10)/10, ATL:Math.round(r.atl*10)/10, TSB:Math.round(r.tsb*10)/10}));
   add("Dagbelasting", dag);
   const data = XLSX.write(wb, {type:"array", bookType:"xlsx"});
   try { await dl.save({filename:`KKYKC tabellen ${S.jaar} W${A.hw} ${isoDn(VANDAAG)}.xlsx`, data}); }

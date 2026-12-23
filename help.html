@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>KKYKC-app – help</title>
+<!-- I2 (22/12/2026): video's niet meer in de code maar via de API (Basisinstellingen → Helpvideo's), ingebed via youtube-nocookie na een tik.
+     I (22/12/2026): helppagina. Video's per rol + handleiding per functie, met zoeken. Geen gegevens, geen API-aanroep behalve de rol (api.js).
+     Openen: knop ? in de balk (api.js) → help.html#<pagina>-<subpagina> opent meteen het juiste stuk. -->
+<style>
+  :root { --or: #e8630a; --or2: #c96008; --tekst: #1f2328; --zacht: #59636e; --rand: #d0d7de; --vlak: #f6f8fa; --bg: #fff; --mark: #ffe08a; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tekst: #e6e6e6; --zacht: #9aa4ae; --rand: #3a414a; --vlak: #20242a; --bg: #16181c; --mark: #7a5a00; } }
+  :root[data-theme="dark"] { --tekst: #e6e6e6; --zacht: #9aa4ae; --rand: #3a414a; --vlak: #20242a; --bg: #16181c; --mark: #7a5a00; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: var(--tekst); background: var(--bg); line-height: 1.5; font-size: 15px; }
+  header.kop { background: var(--or); color: #fff; padding: 12px 16px; }
+  header.kop h1 { margin: 0; font-size: 20px; }
+  header.kop p { margin: 2px 0 0; font-size: 13px; opacity: .95; }
+  main { max-width: 860px; margin: 0 auto; padding: 0 14px 60px; }
+  .zoekbalk { position: sticky; top: var(--kkykc-balk-h, 0px); z-index: 5; background: var(--bg); padding: 10px 0 8px; border-bottom: 1px solid var(--rand); }
+  .zoekbalk input { width: 100%; font-size: 16px; padding: 10px 12px; min-height: 44px; border: 1px solid var(--rand); border-radius: 8px; background: var(--vlak); color: var(--tekst); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .chip { min-height: 36px; padding: 6px 12px; border-radius: 18px; border: 1px solid var(--rand); background: var(--vlak); color: var(--tekst); font: inherit; font-size: 13px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--or2); border-color: var(--or2); color: #fff; font-weight: bold; }
+  .chip.link { background: none; border-style: dashed; }
+  .info { color: var(--zacht); font-size: 13px; margin: 6px 0 0; }
+  h2.sectie { font-size: 18px; margin: 22px 0 8px; }
+  .videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .video { border: 1px solid var(--rand); border-radius: 10px; padding: 10px 12px; background: var(--vlak); display: flex; flex-direction: column; gap: 4px; }
+  .video .rol { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--or2); font-weight: bold; }
+  .video b { font-size: 15px; }
+  .video .duur { color: var(--zacht); font-size: 12px; }
+  .speler { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #1f2328; margin-bottom: 4px; }
+  .speler iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .speler .start { position: absolute; inset: 0; width: 100%; border: 0; background: linear-gradient(135deg, #c96008, #e8630a); color: #fff; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: inherit; }
+  .speler .driehoek { width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; font-size: 24px; padding-left: 4px; }
+  .speler .klein { font-size: 12px; opacity: .9; }
+  .speler.leeg { display: flex; align-items: center; justify-content: center; color: #c9d1d9; font-size: 13px; font-style: italic; }
+  .video a.knop { align-self: flex-start; margin-top: 4px; min-height: 40px; display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 8px; background: var(--or2); color: #fff; text-decoration: none; font-weight: bold; }
+  .video .geen { color: var(--zacht); font-size: 12px; font-style: italic; }
+  nav.inhoud { display: flex; flex-wrap: wrap; gap: 6px; }
+  nav.inhoud a { font-size: 13px; padding: 6px 10px; min-height: 36px; display: inline-flex; align-items: center; border-radius: 6px; background: var(--vlak); border: 1px solid var(--rand); color: var(--tekst); text-decoration: none; }
+  section.hfst { margin-top: 18px; scroll-margin-top: calc(var(--kkykc-balk-h, 0px) + 185px); }
+  section.hfst > h3 { font-size: 17px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 2px solid var(--or); }
+  section.hfst > h3 small { font-weight: normal; color: var(--zacht); font-size: 12px; margin-left: 6px; }
+  details.item { border: 1px solid var(--rand); border-radius: 8px; margin: 6px 0; background: var(--bg); scroll-margin-top: calc(var(--kkykc-balk-h, 0px) + 185px); }
+  details.item > summary { cursor: pointer; padding: 10px 12px; min-height: 44px; font-weight: bold; list-style: none; display: flex; gap: 8px; align-items: center; }
+  details.item > summary::-webkit-details-marker { display: none; }
+  details.item > summary::before { content: '▸'; color: var(--or2); flex: none; }
+  details.item[open] > summary::before { content: '▾'; }
+  details.item.doel { outline: 2px solid var(--or); }
+  .tekst { padding: 0 14px 12px 30px; }
+  .tekst p { margin: 6px 0; } .tekst ul { margin: 6px 0; padding-left: 20px; } .tekst li { margin: 2px 0; }
+  .tip { background: var(--vlak); border-left: 3px solid var(--or); padding: 6px 10px; border-radius: 4px; margin-top: 8px; font-size: 14px; }
+  .koppel { font-size: 12px; color: var(--zacht); margin-top: 8px; }
+  .koppel a { color: var(--or2); }
+  mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2px; }
+  .leeg { color: var(--zacht); padding: 16px 0; }
+  footer { color: var(--zacht); font-size: 12px; margin-top: 30px; text-align: center; }
+  footer a { color: inherit; }
+  @media (max-width: 480px) { .tekst { padding-left: 14px; } body { font-size: 15px; } }
+  @media print { .zoekbalk, .videos, #videoSectie, nav.inhoud { display: none !important; } details.item { break-inside: avoid; } }
+</style>
+<script src="api.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#c96008">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+<header class="kop"><h1>Help</h1><p>Video's en handleiding van de KKYKC-app</p></header>
+<main>
+  <div class="zoekbalk">
+    <input id="zoek" type="search" placeholder="Zoek in de handleiding, bv. bevestigen, RPE, publiceren…" aria-label="Zoeken in de handleiding" autocomplete="off">
+    <div class="chips" id="rolChips" role="group" aria-label="Toon de handleiding voor"></div>
+    <p class="info" id="zoekInfo" hidden></p>
+  </div>
+
+  <div id="videoSectie">
+    <h2 class="sectie">Video's</h2>
+    <div class="videos" id="videos"></div>
+  </div>
+
+  <h2 class="sectie">Handleiding</h2>
+  <nav class="inhoud" id="inhoud" aria-label="Inhoud"></nav>
+  <div id="hoofdstukken"></div>
+  <p class="leeg" id="leeg" hidden>Niets gevonden. Probeer een ander woord, of kies <b>Alles</b> hierboven.</p>
+
+  <footer>Iets onduidelijk of fout in deze uitleg? Laat het je hoofdtrainer weten. · <a href="privacy.html">Privacy</a></footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  /* ============================================================================================================
+     1. VIDEO'S – NIET in deze code (de repository is openbaar). De hoofdtrainer beheert ze in Basisinstellingen → Helpvideo's;
+        na aanmelden haalt de pagina enkel de video's van je rol op (getHelpVideos). Afspelen: ingebed via youtube-nocookie.com,
+        pas na een tik op ▶ (daarvoor maakt de pagina geen enkele verbinding met YouTube).
+     ============================================================================================================ */
+  var VIDEOS = null, VID_STAAT = 'laden';   /* laden · ok · afgemeld · fout */
+
+  /* ============================================================================================================
+     2. HANDLEIDING – per hoofdstuk (rollen) en per functie. id = pagina-subpagina, zodat de knop ? in de balk meteen
+        het juiste stuk opent (mijn.html#testen → mijn-testen). Tekst = eenvoudige HTML, geen namen of e-mailadressen.
+     ============================================================================================================ */
+  var H = [
+    { id: 'start', titel: 'Aan de slag', rollen: ['iedereen'], items: [
+      { id: 'index', titel: 'Aanmelden en toegang aanvragen', tw: 'login google account rol aanvraag goedkeuren',
+        t: '<p>Open de app en kies <b>Aanmelden met Google</b>. De app ziet enkel je naam en e-mailadres, geen bestanden.</p><ul><li>Nog geen toegang? Kies of je <b>sporter</b>, <b>trainer</b> of <b>hoofdtrainer</b> bent en vraag toegang aan. Een hoofdtrainer keurt je aanvraag goed.</li><li>Sporters jonger dan 16 jaar: vink aan dat een ouder toestemming gaf.</li><li>Na het aanmelden kom je meteen op de startpagina van je rol: Mijn trainingen (sporter), het Trainersportaal (trainer) of het Dashboard (hoofdtrainer).</li></ul><p class="tip">Sporter: gebruik in de app hetzelfde Google-account als waarmee je het trainingsformulier invult. Anders kan de app je trainingen niet aan jou koppelen.</p>' },
+      { id: 'start-installeren', titel: 'De app op je gsm zetten', tw: 'installeren beginscherm android iphone pwa',
+        t: '<ul><li><b>Android (Chrome):</b> menu ⋮ → <b>App installeren</b> (of Toevoegen aan startscherm).</li><li><b>iPhone (Safari):</b> deelknop → <b>Zet op beginscherm</b>.</li></ul><p>Daarna open je de app met het KKYKC-icoon, zoals elke andere app.</p><p class="tip">In de geïnstalleerde app op een iPhone ga je terug door van de linkerrand naar rechts te vegen.</p>' },
+      { id: 'start-balk', titel: 'De balk bovenaan, terug en help', tw: 'navigatie balk terug home account tegels thema donker licht vraagteken',
+        t: '<ul><li>De <b>balk</b> bovenaan toont de pagina\'s die je rol mag zien. De pagina waar je bent is oranje. Tik er nog eens op om naar de home van die pagina te gaan.</li><li>Op elke subpagina staat bovenaan een knop <b>←</b> terug naar de home. De terugknop van je gsm of browser werkt ook, net als de toets Esc.</li><li><b>Account</b>: je gegevens, tegels naar alle pagina\'s, instellingen en afmelden.</li><li><b>☾ / ☀</b>: wisselen tussen donkere en lichte modus.</li><li><b>?</b>: deze helppagina, open op het stuk over de pagina waar je zat.</li></ul>' },
+      { id: 'start-aangemeld', titel: 'Aangemeld blijven en afmelden', tw: 'aangemeld blijven afmelden toestellen gedeelde computer eigen toestel',
+        t: '<ul><li>Met <b>Aangemeld blijven</b> hoef je niet telkens opnieuw aan te melden. Dat blijft 30 dagen geldig en verlengt bij gebruik.</li><li><b>Afmelden</b> (op Account) wist alles wat de app op dit toestel bewaarde.</li><li><b>Afmelden op al mijn toestellen</b>: handig als je je gsm kwijt bent of op een andere computer aangemeld bleef.</li><li>Trainers en hoofdtrainers: <b>Dit is mijn eigen toestel</b> (Account → Instellingen) laat het dashboard of Mijn groepen sneller openen. Niet aanvinken op een gedeelde of geleende computer.</li></ul>' },
+      { id: 'start-versie', titel: 'Melding "Nieuwe versie"', tw: 'update vernieuwen nieuwe versie oud traag',
+        t: '<p>Staat er een nieuwe versie van de app online, dan verschijnt bovenaan een melding met de knop <b>Vernieuwen</b>. Tik erop: de pagina laadt opnieuw met de nieuwe versie.</p><p class="tip">Ben je iets aan het bewerken (bv. in de planner)? Bewaar eerst, vernieuw daarna.</p>' }
+    ]},
+    { id: 'sporter', titel: 'Sporters', rollen: ['sporter'], items: [
+      { id: 'sporter-formulier', titel: 'Na elke training: het formulier invullen', tw: 'formulier invullen logboek rpe gevoel afstand tijd opmerking pijn ziek waarom',
+        t: '<p>Tik op <b>Training invullen</b> (home van Mijn trainingen of Account) en vul het formulier in, het liefst dezelfde dag.</p><ul><li><b>Soort</b>, <b>afstand</b> en <b>tijd</b> van wat je echt deed.</li><li><b>RPE</b>: hoe zwaar je de hele training vond. Eerlijk invullen, niet wat het plan zei.</li><li><b>Gevoel</b> en een <b>opmerking</b>: meld pijn, ziekte of iets dat niet lukte. Je trainer ziet dat.</li></ul><p><b>Waarom het belangrijk is:</b> uit duur × RPE berekent de app je belasting, je fitheid en je vorm. Je trainers zien zo wie te veel of te weinig doet, wie moe is en wanneer het schema bijgestuurd moet worden. Zonder invullen raden ze.</p><p class="tip">Extra training gedaan (lopen, fietsen, fitness)? Vul die ook in: ze telt mee voor je belasting en fitheid.</p>' },
+      { id: 'mijn', titel: 'Mijn trainingen: de home', tw: 'home volgende training status vorige week 2 km tegels',
+        t: '<p>De home toont in één oogopslag:</p><ul><li>de knop <b>Training invullen</b>;</li><li>je <b>volgende training</b> met inhoud, duur en doel;</li><li>je <b>trainingsstatus</b>: opbouw, onderhoud of afbouw over de laatste 4 weken;</li><li>je compliance van <b>vorige week</b>;</li><li>je laatste <b>2 km-testtijd</b>.</li></ul><p>Daaronder staan tegels naar de subpagina\'s: Kalender, Mijn laatste trainingen, Mijn vorm en status, Mijn compliance, Mijn testen en Mijn wedstrijden.</p>' },
+      { id: 'mijn-kalender', titel: 'Kalender', tw: 'kalender planning week maand training gepland flex vrijwillig',
+        t: '<p>Alle geplande trainingen van je groep per dag. Tik op een training voor de details: inhoud, duur, doel en (na het invullen) de vergelijking met wat je deed.</p><ul><li><b>Flex</b>: een training die je binnen de week op een andere dag mag doen. Deed je ze op een andere dag, dan staat ze daar met het label ⇄ flex.</li><li><b>Vrijwillig</b> (bv. fitness of lopen): telt niet als gemist als je ze overslaat.</li></ul>' },
+      { id: 'mijn-laatste', titel: 'Mijn laatste trainingen', tw: 'laatste trainingen logboek vergelijking plan',
+        t: '<p>Je recentste ingevulde trainingen. Per training zie je wat je invulde naast het plan: duur, afstand, belasting en RPE. De verwachte RPE en de geplande belasting verschijnen pas nadat je de training invulde.</p>' },
+      { id: 'mijn-vorm', titel: 'Mijn vorm en status', tw: 'vorm fitheid vermoeidheid status trainingsstatus opbouw onderhoud afbouw vooruitzicht belasting zwaarte grafiek',
+        t: '<ul><li><b>Belasting</b> = duur × hoe zwaar je de training vond (RPE). 100 = één uur op drempeltempo.</li><li><b>Fitheid</b> bouwt traag op, <b>vermoeidheid</b> snel. <b>Vorm</b> = fitheid min vermoeidheid. Positieve vorm = fris (goed voor een test of wedstrijd), sterk negatief = veel vermoeidheid.</li><li><b>Trainingsstatus</b> vergelijkt je fitheid van gisteren met die van 4 weken eerder: <b>opbouw</b> (meer dan 2 punten erbij), <b>onderhoud</b> of <b>afbouw</b> (meer dan 2 punten eraf). Ze kijkt enkel naar wat je deed, niet naar de planning. Vulde je in 2 of meer van de laatste 4 weken niets in, dan staat er "te weinig gegevens".</li><li><b>Vooruitzicht</b> schat met de planning waar je fitheid de komende weken naartoe gaat: als je zo verder traint, als je het schema volledig volgt, of met één training per week extra.</li></ul><p class="tip">Alles komt uit je eigen logboek: hoe vollediger je invult, hoe juister.</p>' },
+      { id: 'mijn-compliance', titel: 'Mijn compliance', tw: 'compliance percentage week gedaan gepland',
+        t: '<p>Hoeveel van de geplande trainingen je per week deed. Extra trainingen verhogen je compliance niet, maar tellen wel mee voor je belasting en fitheid. Vrijwillige sessies tellen niet als gemist.</p><p>Op de pagina zelf staat onder <b>Hoe wordt compliance berekend?</b> de volledige uitleg.</p>' },
+      { id: 'mijn-testen', titel: 'Mijn testen', tw: 'test 2 km tijd evolutie',
+        t: '<p>Je tijden op de 2 km-test en hoe ze evolueren. De test staat in de kalender van je groep.</p>' },
+      { id: 'mijn-wedstrijden', titel: 'Mijn wedstrijden', tw: 'wedstrijden kalender bericht trainer',
+        t: '<p>De wedstrijden van het seizoen en het bericht van de trainer bij een wedstrijd (praktische info, afspraken).</p>' }
+    ]},
+    { id: 'trainers', titel: 'Trainers', rollen: ['trainer', 'hoofdtrainer'], items: [
+      { id: 'trainers', titel: 'Trainersportaal: de home', tw: 'portaal home eerstvolgende training te bevestigen opmerkingen notities',
+        t: '<p>De home toont wat je vlak voor of na een training nodig hebt:</p><ul><li>de <b>eerstvolgende training</b> van je groep, met de knoppen ✓ en ✎;</li><li>trainingen die nog <b>te bevestigen</b> zijn;</li><li><b>opmerkingen</b> van sporters van de laatste dagen (pijn en ziek eerst);</li><li>open <b>notities</b> van andere trainers.</li></ul><p>Tegels: Planning, Opmerkingen, Notities, Bibliotheek, Team en Info.</p>' },
+      { id: 'trainers-planning', titel: 'Training bevestigen of aanpassen', tw: 'bevestigen aanpassen trainerslog gepland afgelast duur afstand inhoud vinkje potlood',
+        t: '<p>Na elke training bevestig je wat er echt gebeurde. Dat is je <b>trainerslog</b>.</p><ul><li><b>✓ Bevestigen</b>: de training liep zoals gepland.</li><li><b>✎ Aanpassen / opmerking</b>: iets was anders. Vul minstens één aangepast gegeven in (inhoud, duur, afstand of doel) en eventueel een opmerking.</li></ul><p>Het dashboard, de belasting van de sporters en Mijn trainingen rekenen dan met wat er echt gedaan werd.</p><p class="tip">Bevestig dezelfde dag. Onder Planning zie je per week hoeveel trainingen al bevestigd of aangepast zijn.</p>' },
+      { id: 'trainers-krachtsessie', titel: 'Krachtsessie in het portaal', tw: 'kracht ergo circuit oefeningen station techniekpunten jeugdalternatief',
+        t: '<p>Bij een krachtsessie (bv. ergo & houding of fitness) toont het portaal een blok 🏋 met de opwarming, de oefeningen per station, sets en herhalingen, de techniekpunten en een alternatief voor jonge sporters. Een gekoppeld plan uit de bibliotheek staat ernaast.</p>' },
+      { id: 'trainers-opmerkingen', titel: 'Opmerkingen van sporters', tw: 'opmerkingen sporters pijn ziek reageren',
+        t: '<p>Wat sporters bij het invullen van het formulier als opmerking gaven, per training. Opmerkingen over <b>pijn</b> of <b>ziekte</b> staan bovenaan.</p><p class="tip">Lees ze vóór de volgende training en spreek de sporter aan als dat nodig is. Behandel ze vertrouwelijk.</p>' },
+      { id: 'trainers-notities', titel: 'Notities voor de volgende trainer', tw: 'notitie volgende trainer overdracht',
+        t: '<p>Een korte boodschap voor wie de volgende training geeft (bv. "boot 3 lekt", "focus op de insteek"). Open notities staan op de home van het portaal tot ze afgehandeld zijn.</p>' },
+      { id: 'trainers-bib', titel: 'Bibliotheek: plannen en oefeningen', tw: 'bibliotheek plan oefening toevoegen bewerken dupliceren afbeelding foto zoeken',
+        t: '<ul><li>Zoek een <b>plan</b> (volledige training) of een <b>oefening</b> en open het voor de uitleg.</li><li><b>+ Nieuw plan</b>: zelf een plan of oefening toevoegen, met afbeeldingen. Je eigen items kan je bewerken; van een ander kan je een kopie maken (<b>Dupliceren</b>).</li><li>Wat je toevoegt, zien alle trainers meteen.</li></ul><p class="tip">Zet geen foto\'s van herkenbare sporters in de bibliotheek zonder hun toestemming (bij minderjarigen: van een ouder).</p>' },
+      { id: 'trainers-team', titel: 'Team', tw: 'team trainers structuur rollen taken',
+        t: '<p>De trainersstructuur van de club: wie welke groep traint, rollen en taken.</p>' },
+      { id: 'trainers-info', titel: 'Info', tw: 'info club praktisch',
+        t: '<p>Praktische info voor trainers van de club.</p>' },
+      { id: 'dashboard-mijngroepen', titel: 'Mijn groepen', tw: 'mijn groepen signalen sporters groep trainer dashboard',
+        t: '<p>Voor trainers: een uittreksel van het dashboard voor <b>je eigen groep(en)</b>. Het opent op <b>Signalen</b>: welke sporters aandacht nodig hebben (veel vermoeidheid, weinig ingevuld, opmerkingen). Tik op een sporter voor zijn trainingen en notities.</p>' }
+    ]},
+    { id: 'dashboard', titel: 'Hoofdtrainers – Dashboard', rollen: ['hoofdtrainer'], items: [
+      { id: 'dashboard', titel: 'Dashboard: de home', tw: 'dashboard home signalen te doen tegels',
+        t: '<p>Het dashboard opent op <b>Signalen</b> (wie heeft aandacht nodig?) en <b>Te doen</b>. Daaronder de tegels: Team-overzicht, Groepsanalyse per groep, Opmerkingen, Te controleren, Schema-evaluatie, Wedstrijden, Berekening, Excel met tabellen en Toegangsbeheer.</p>' },
+      { id: 'dashboard-team', titel: 'Team-overzicht', tw: 'team overzicht sporters belasting vorm compliance tabel',
+        t: '<p>Alle sporters in één tabel: belasting, vorm, compliance en laatste invoer. Tik op een sporter voor zijn detailpagina met grafiek en trainingen. Daar staat ook zijn <b>trainingsstatus</b> (stijgend, onderhoud of dalend over de laatste 4 weken) en apart het <b>vooruitzicht</b> met de planning.</p>' },
+      { id: 'dashboard-groep', titel: 'Groepsanalyse', tw: 'groepsanalyse groep a b c zones belasting week',
+        t: '<p>Per groep: geplande en gedane belasting per week, zoneverdeling en compliance van de groep.</p>' },
+      { id: 'dashboard-opmerkingen', titel: 'Opmerkingen', tw: 'opmerkingen 14 dagen pijn ziek',
+        t: '<p>Alle opmerkingen van sporters van de laatste 14 dagen, pijn en ziekte eerst.</p>' },
+      { id: 'dashboard-controle', titel: 'Te controleren', tw: 'te controleren logboek fout datum dubbel onbekend',
+        t: '<p>Logboekregels die de app niet zeker aan een training kan koppelen (bv. een twijfelachtige datum, een dubbele invoer of een onbekende sporter). Kijk ze na en corrigeer zo nodig de bron.</p>' },
+      { id: 'dashboard-evaluatie', titel: 'Schema-evaluatie', tw: 'schema evaluatie regels meldingen fouten planning',
+        t: '<p>Automatische controle van de planning met de evaluatieregels uit Basisinstellingen (bv. te veel intensiteit, een test op de verkeerde dag, kracht te weinig in de basisfase). Elke melding zegt welke regel en welke week.</p>' },
+      { id: 'dashboard-wed', titel: 'Wedstrijden', tw: 'wedstrijden kalender prioriteit',
+        t: '<p>De wedstrijden van het seizoen met hun prioriteit.</p>' },
+      { id: 'dashboard-uitleg', titel: 'Berekening', tw: 'berekening tss belasting fitheid formule uitleg',
+        t: '<p>Hoe de app de cijfers berekent: belasting (TSS), fitheid, vermoeidheid, vorm en compliance.</p>' },
+      { id: 'dashboard-excel', titel: 'Excel met tabellen', tw: 'excel download export tabellen',
+        t: '<p>Download alle onderliggende tabellen als Excel-bestand, voor eigen analyse. Bevat gegevens van sporters: bewaar het niet op een gedeelde plek.</p>' },
+      { id: 'dashboard-toegang', titel: 'Toegangsbeheer', tw: 'toegang aanvragen goedkeuren trainer toevoegen rol',
+        t: '<ul><li>Open aanvragen goedkeuren of weigeren (de tegel toont hoeveel er open staan).</li><li><b>Als trainer toevoegen</b>: een trainer rechtstreeks toegang geven met zijn e-mailadres.</li><li>Hoofdtrainers zien altijd alle groepen en staan daarom niet in de lijst "Trainers en hun groepen".</li></ul>' }
+    ]},
+    { id: 'planner', titel: 'Hoofdtrainers – Planner', rollen: ['hoofdtrainer'], items: [
+      { id: 'planner', titel: 'De week bekijken', tw: 'planner week status gepubliceerd concept statusregel',
+        t: '<p>Bovenaan staat een statusregel voor deze en volgende week (gepubliceerd of niet); tik erop om naar die week te gaan. Per groep zie je de sessies per dag als kaarten, met de weektotalen (duur, belasting, zones).</p>' },
+      { id: 'planner-sessie', titel: 'Een sessie maken of bewerken', tw: 'sessie bewerken setbouwer deel set herhaal oefening zone doel opslaan',
+        t: '<ul><li>Tik op een kaart (of een lege dag) om de sessie te openen.</li><li>Bouw de inhoud met <b>+ deel</b>, <b>+ set</b> en <b>+ oefening</b>: per set de zone, duur of afstand, herhalingen en rust. Duur, belasting en doel rekenen live mee.</li><li><b>Opslaan</b> bewaart de sessie. Een sessie in een gepubliceerde week is meteen zichtbaar voor sporters en trainers.</li></ul>' },
+      { id: 'planner-kracht', titel: 'Krachtsessie', tw: 'kracht krachtsessie ergo fitness sjabloon oefeningen rpe stations',
+        t: '<p>In de sessie-editor staat het vak <b>Krachtsessie</b>: kies een sjabloon (Ergo Basis, Ergo Specifiek, Fitness volgens de fase) of bouw zelf op met soort kracht, werkvorm, duur, RPE, stations en oefeningen. De app vult sets en zwaarte voor uit de standaardtabel en waarschuwt als iets buiten de vork van de cursus valt.</p>' },
+      { id: 'planner-bib', titel: 'Bibliotheek van sessies', tw: 'bibliotheek in bibliotheek uit bibliotheek sessie hergebruiken',
+        t: '<p><b>In bibliotheek…</b> bewaart een sessie om later te hergebruiken; <b>Uit bibliotheek…</b> zet er een in de week. De bibliotheek staat standaard dicht.</p>' },
+      { id: 'planner-voorstel', titel: 'Week of mesocyclus voorstellen (generator)', tw: 'generator voorstel week mesocyclus automatisch concept',
+        t: '<p><b>⚙ Week voorstellen</b> of <b>⚙ Mesocyclus voorstellen</b> vult lege dagen automatisch volgens de fase, de doelen en de regels uit Basisinstellingen. Bestaande, gepubliceerde en bevroren sessies blijven ongewijzigd. Bekijk eerst het <b>Voorbeeld</b>, bewaar daarna als concept en pas aan waar nodig.</p>' },
+      { id: 'planner-publiceren', titel: 'Concept en publiceren', tw: 'publiceren concept bewaren als concept zichtbaar sporters',
+        t: '<ul><li><b>Concept</b>: enkel zichtbaar in de planner.</li><li><b>Publiceren</b>: het dashboard, het portaal en Mijn trainingen tonen de week.</li></ul><p class="tip">Publiceer 1 à 2 weken vooruit. Concepten verder vooruit mogen al bestaan.</p>' },
+      { id: 'planner-week', titel: 'Weekgegevens, opwarming en kopiëren', tw: 'weekgegevens opwarming kopieren week notitie',
+        t: '<ul><li><b>Weekgegevens</b>: fase, focus en een notitie bij de week.</li><li>Onder de weektotalen van een groep: de <b>opwarming</b> van de week.</li><li><b>Week kopiëren naar hier…</b> / <b>Kopiëren naar…</b>: een week of sessie hergebruiken (als concept).</li></ul>' },
+      { id: 'planner-kalender', titel: 'Kalender en jaarplan', tw: 'kalender jaarplan kalenderitem wedstrijd test vakantie fase richtwaarden afdrukopmerking',
+        t: '<ul><li><b>+ Kalenderitem</b>: wedstrijd, test, vakantie, clubactiviteit of afdrukopmerking toevoegen.</li><li><b>Jaarplan</b>: per week de fase, wedstrijden en het doel voor de belasting, met gepland tegenover doel.</li></ul>' },
+      { id: 'planner-signalen', titel: 'Evaluatie en signalen', tw: 'evaluatie signalen regels meldingen bijsturen logboek trainerslog',
+        t: '<ul><li><b>Evaluatie van deze week</b>: meldingen van de evaluatieregels voor de week die je bekijkt.</li><li><b>📊 Signalen</b>: signalen uit logboek, RPE, opmerkingen en trainerslog van de laatste weken, met een voorstel om bij te sturen. Pas pas toe als je het voorstel vertrouwt.</li></ul>' },
+      { id: 'planner-afdruk', titel: 'Afdrukken', tw: 'afdrukken print a4 papier',
+        t: '<p><b>Afdrukken</b> maakt een A4 van de week per groep, met de oefeningen per station bij een krachtsessie. Afdrukopmerkingen voeg je toe via Jaarplan → Kalender.</p>' }
+    ]},
+    { id: 'instellingen', titel: 'Hoofdtrainers – Basisinstellingen', rollen: ['hoofdtrainer'], items: [
+      { id: 'instellingen', titel: 'Werken in Basisinstellingen', tw: 'basisinstellingen vergrendeld wijzigen bewaren bevestigen',
+        t: '<p>De instellingen bepalen hoe de hele app rekent en plant. Daarom zijn ze <b>vergrendeld</b>: tik op <b>WIJZIGEN</b> om te ontgrendelen. Bewaren vraagt een extra bevestiging.</p><p class="tip">Wijzig één ding tegelijk en kijk daarna in de planner of het resultaat klopt.</p>' },
+      { id: 'instellingen-leden', titel: 'Groepen en leden', tw: 'groepen leden volwassen koppeling sporter groep',
+        t: '<p>Welke sporter in welke groep zit, en wie volwassen is (voor de regels rond kracht bij jeugd).</p>' },
+      { id: 'instellingen-doelen', titel: 'Trainingsdoelen en drempels', tw: 'doelen trainingsdoelen drempels automatische doelen',
+        t: '<p><b>Trainingsdoelen</b>: de doelen met hun uitleg (die sporters zien bij een training). <b>Drempels automatische doelen</b>: wanneer de app zelf een doel aan een sessie geeft.</p>' },
+      { id: 'instellingen-regels', titel: 'Evaluatieregels, testuitzonderingen en fasen', tw: 'evaluatieregels testuitzonderingen fasen evaluatie',
+        t: '<p>De regels van de schema-evaluatie, de uitzonderingen rond testen en de fasen waarvoor elke regel geldt.</p>' },
+      { id: 'instellingen-richtwaarden', titel: 'Richtwaarden per fase en slotdoelen', tw: 'richtwaarden fase slotdoelen generator',
+        t: '<p>Per fase de richtwaarden voor belasting en doelen, en welk doel de generator in welk slot van de week zet.</p>' },
+      { id: 'instellingen-gen', titel: 'Generator: jaarinstellingen en bootvormen', tw: 'jaarinstellingen generator bootvormen zondag max duur',
+        t: '<p><b>Jaarinstellingen</b>: grenzen voor de generator (bv. maximale duur per groep). <b>Bootvormen zondag</b>: welke trainingen in gemengde boten of vaste ploegen.</p>' },
+      { id: 'instellingen-kracht_oef', titel: 'Krachtoefeningen en krachtmodaliteiten', tw: 'krachtoefeningen krachtmodaliteiten id tabel vork',
+        t: '<p><b>Krachtoefeningen</b>: de oefeningenbibliotheek (id: kleine letters, cijfers en koppeltekens, uniek). <b>Krachtmodaliteiten</b>: de standaardtabel per soort kracht (vork van de cursus en clubwaarde).</p><p class="tip">Wijzig geen id van een oefening die al in een sessie gebruikt wordt.</p>' },
+      { id: 'instellingen-zones', titel: 'Zonesnelheden en TSS-tabel', tw: 'zones zonesnelheden tss tabel snelheid',
+        t: '<p>De snelheid per zone (voor km-berekeningen) en de TSS per uur per zone of RPE (voor de belasting).</p>' }
+    ]},
+    { id: 'begrippen', titel: 'Begrippen', rollen: ['iedereen'], items: [
+      { id: 'begrip-rpe', titel: 'RPE', tw: 'rpe zwaarte inspanning schaal',
+        t: '<p>Hoe zwaar je de hele training vond. De app gebruikt het samen met de duur om je belasting te berekenen. Een eerlijke RPE is belangrijker dan een "goede" RPE.</p>' },
+      { id: 'begrip-tss', titel: 'Belasting (TSS)', tw: 'tss belasting score',
+        t: '<p>Maat voor hoe zwaar een training was: duur × zwaarte. 100 = één uur op drempeltempo.</p>' },
+      { id: 'begrip-vorm', titel: 'Fitheid, vermoeidheid en vorm', tw: 'fitheid vermoeidheid vorm ctl atl tsb',
+        t: '<p>Fitheid = gemiddelde belasting over de laatste weken (traag). Vermoeidheid = belasting van de laatste dagen (snel). Vorm = fitheid min vermoeidheid.</p>' },
+      { id: 'begrip-status', titel: 'Trainingsstatus', tw: 'trainingsstatus status opbouw onderhoud afbouw stijgend dalend',
+        t: '<p>Het verschil tussen de fitheid van gisteren en die van 4 weken eerder. Meer dan 2 punten erbij = opbouw (dashboard: stijgend), meer dan 2 punten eraf = afbouw (dalend), ertussen = onderhoud. De planning telt niet mee.</p>' },
+      { id: 'begrip-compliance', titel: 'Compliance', tw: 'compliance',
+        t: '<p>Het deel van de geplande trainingen dat je deed.</p>' },
+      { id: 'begrip-zones', titel: 'Zones T0–TMAX', tw: 'zones t0 t1 t2 t3 t4 tmax intensiteit',
+        t: '<p>De intensiteit van een stuk training, van T0 (heel rustig) tot TMAX (maximaal). Het trainingsdoel van een sessie hangt af van de zones erin.</p>' },
+      { id: 'begrip-flex', titel: 'Flex en vrijwillig', tw: 'flex vrijwillig verplaatsen',
+        t: '<p><b>Flex</b>: je mag de training binnen de week op een andere dag doen. <b>Vrijwillig</b>: aanbevolen, maar telt niet als gemist als je ze overslaat.</p>' }
+    ]}
+  ];
+
+  /* ============================================================================================================ */
+  var $ = function (id) { return document.getElementById(id); };
+  var ROLLEN = [['sporter', 'Sporter'], ['trainer', 'Trainer'], ['hoofdtrainer', 'Hoofdtrainer']];
+  /* wie welke hoofdstukken standaard ziet: hoofdtrainers gebruiken ook het portaal */
+  var ZIET = { sporter: ['sporter'], trainer: ['trainer'], hoofdtrainer: ['trainer', 'hoofdtrainer'] };
+  var mijnRollen = [], gekozen = {}, alles = false;
+
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  /* ruimer zoeken: lange woorden enkel op hun begin (publiceren vindt ook gepubliceerd, bevestigen ook bevestig) */
+  function stam(w) { return w.length >= 7 ? w.slice(0, Math.max(5, w.length - 3)) : w; }
+  function hfstZichtbaar(h) {
+    if (alles || h.rollen.indexOf('iedereen') >= 0) return true;
+    return h.rollen.some(function (r) { return gekozen[r]; });
+  }
+  function videoZichtbaar(v) {
+    if (alles) return true;
+    if (v.rol === 'trainer') return gekozen.trainer || gekozen.hoofdtrainer;
+    return !!gekozen[v.rol];
+  }
+
+  /* ---- opbouw ---- */
+  function bouwVideos() {
+    var box = $('videos'); box.textContent = '';
+    var melding = function (t, link) { var p = document.createElement('p'); p.className = 'info'; p.textContent = t;
+      if (link) { var a = document.createElement('a'); a.href = 'index.html?blijf=1'; a.textContent = ' Aanmelden'; p.appendChild(a); } box.appendChild(p); };
+    $('videoSectie').hidden = false;
+    if (VID_STAAT === 'laden') return melding("Video's laden…");
+    if (VID_STAAT === 'afgemeld') return melding("Meld je aan om de video's voor jouw rol te zien.", true);
+    if (VID_STAAT === 'fout') return melding("De video's konden niet geladen worden. Probeer later opnieuw.");
+    var lijst = (VIDEOS || []).filter(videoZichtbaar);
+    if (!lijst.length) { if ((VIDEOS || []).length) { $('videoSectie').hidden = true; return; } return melding("Er staan nog geen video's klaar."); }
+    var naam = { sporter: 'Sporters', trainer: 'Trainers', hoofdtrainer: 'Hoofdtrainers' };
+    lijst.forEach(function (v) {
+      var d = document.createElement('div'); d.className = 'video';
+      var sp = document.createElement('div'); sp.className = 'speler';
+      if (v.yt && /^[A-Za-z0-9_-]{11}$/.test(v.yt)) {
+        var k = document.createElement('button'); k.type = 'button'; k.className = 'start'; k.setAttribute('aria-label', 'Video afspelen: ' + v.titel);
+        var dr = document.createElement('span'); dr.className = 'driehoek'; dr.textContent = '▶'; k.appendChild(dr);
+        var kt = document.createElement('span'); kt.className = 'klein'; kt.textContent = 'Afspelen · via YouTube'; k.appendChild(kt);
+        k.onclick = function () {
+          var f = document.createElement('iframe');
+          f.src = 'https://www.youtube-nocookie.com/embed/' + v.yt + '?autoplay=1&rel=0&playsinline=1&modestbranding=1';
+          f.title = v.titel; f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen'); f.setAttribute('allowfullscreen', '');
+          f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          sp.textContent = ''; sp.appendChild(f);
+        };
+        sp.appendChild(k);
+      } else { sp.classList.add('leeg'); sp.textContent = 'Video volgt binnenkort'; }
+      d.appendChild(sp);
+      var r = document.createElement('span'); r.className = 'rol'; r.textContent = (naam[v.rol] || v.rol) + (v.nr ? ' · ' + v.nr : ''); d.appendChild(r);
+      var b = document.createElement('b'); b.textContent = v.titel; d.appendChild(b);
+      if (v.uitleg) { var u = document.createElement('span'); u.textContent = v.uitleg; d.appendChild(u); }
+      if (v.duur) { var t = document.createElement('span'); t.className = 'duur'; t.textContent = v.duur; d.appendChild(t); }
+      if (v.onderwerp && zoekItem(v.onderwerp)) { var l = document.createElement('a'); l.href = '#' + v.onderwerp; l.className = 'koppel'; l.textContent = 'Lees de uitleg';
+        l.onclick = function (e) { e.preventDefault(); open(v.onderwerp, true); }; d.appendChild(l); }
+      box.appendChild(d);
+    });
+  }
+
+  function bouwHandleiding() {
+    var box = $('hoofdstukken'), nav = $('inhoud');
+    H.forEach(function (h) {
+      var s = document.createElement('section'); s.className = 'hfst'; s.id = 'h-' + h.id; s.setAttribute('data-h', h.id);
+      var k = document.createElement('h3'); k.textContent = h.titel;
+      if (h.rollen.indexOf('iedereen') < 0) { var sm = document.createElement('small'); sm.textContent = 'voor ' + h.rollen.map(function (r) { return r + 's'; }).join(' en '); k.appendChild(sm); }
+      s.appendChild(k);
+      h.items.forEach(function (it) {
+        var d = document.createElement('details'); d.className = 'item'; d.id = it.id;
+        var su = document.createElement('summary'); var sp = document.createElement('span'); sp.textContent = it.titel; su.appendChild(sp); d.appendChild(su);
+        var t = document.createElement('div'); t.className = 'tekst'; t.innerHTML = it.t; d.appendChild(t);
+        it._zoek = norm(it.titel + ' ' + it.tw + ' ' + t.textContent);
+        it._el = d; it._titel = sp; it._tekst = t; it._html = it.t;
+        d.addEventListener('toggle', function () { if (d.open) { try { history.replaceState(null, '', '#' + it.id); } catch (e) {} } });
+        s.appendChild(d);
+      });
+      h._el = s; box.appendChild(s);
+      var a = document.createElement('a'); a.href = '#h-' + h.id; a.textContent = h.titel; a.setAttribute('data-h', h.id);
+      a.onclick = function (e) { e.preventDefault(); s.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      nav.appendChild(a);
+    });
+  }
+
+  function bouwChips() {
+    var box = $('rolChips'); box.textContent = '';
+    ROLLEN.forEach(function (r) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = r[1];
+      b.setAttribute('aria-pressed', !alles && gekozen[r[0]] ? 'true' : 'false');
+      b.onclick = function () { alles = false; gekozen[r[0]] = !gekozen[r[0]]; if (!Object.keys(gekozen).some(function (x) { return gekozen[x]; })) alles = true; ververs(); };
+      box.appendChild(b);
+    });
+    var al = document.createElement('button'); al.type = 'button'; al.className = 'chip'; al.textContent = 'Alles';
+    al.setAttribute('aria-pressed', alles ? 'true' : 'false');
+    al.onclick = function () { alles = !alles; if (!alles) zetEigen(); ververs(); };
+    box.appendChild(al);
+    if (mijnRollen.length) {
+      var i = document.createElement('span'); i.className = 'info'; i.style.margin = '0';
+      i.textContent = alles ? 'Je ziet alle rollen.' : 'Standaard: jouw rol.'; box.appendChild(i);
+    }
+  }
+
+  function zetEigen() {
+    gekozen = {};
+    mijnRollen.forEach(function (r) { (ZIET[r] || []).forEach(function (x) { gekozen[x] = true; }); });
+    if (!Object.keys(gekozen).length) alles = true;
+  }
+
+  /* ---- zoeken ---- */
+  function markeer(el, woorden) {
+    if (!woorden.length) return;
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), nodes = [], n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    nodes.forEach(function (tn) {
+      var tekst = tn.nodeValue, nt = norm(tekst), stukken = [], i = 0;
+      while (i < nt.length) {
+        var best = -1, lw = 0;
+        woorden.forEach(function (w) { var p = nt.indexOf(w, i); if (p >= 0 && (best < 0 || p < best)) { best = p; lw = w.length; } });
+        if (best < 0) break;
+        var eind = best + lw; while (eind < nt.length && /[a-z0-9]/.test(nt[eind])) eind++;
+        stukken.push([best, eind]); i = eind;
+      }
+      if (!stukken.length) return;
+      var f = document.createDocumentFragment(), pos = 0;
+      stukken.forEach(function (s) {
+        if (s[0] > pos) f.appendChild(document.createTextNode(tekst.slice(pos, s[0])));
+        var m = document.createElement('mark'); m.textContent = tekst.slice(s[0], s[1]); f.appendChild(m); pos = s[1];
+      });
+      if (pos < tekst.length) f.appendChild(document.createTextNode(tekst.slice(pos)));
+      tn.parentNode.replaceChild(f, tn);
+    });
+  }
+
+  function ververs() {
+    bouwChips(); bouwVideos();
+    var q = norm($('zoek').value).trim(), woorden = q ? q.split(/\s+/).filter(Boolean).map(stam) : [];
+    var gevonden = 0, elders = 0;
+    H.forEach(function (h) {
+      var zicht = hfstZichtbaar(h), n = 0;
+      h.items.forEach(function (it) {
+        it._tekst.innerHTML = it._html; it._titel.textContent = it.titel;
+        var past = woorden.every(function (w) { return it._zoek.indexOf(w) >= 0; });
+        if (woorden.length && past && !zicht) elders++;
+        var toon = zicht && (!woorden.length || past);
+        it._el.hidden = !toon;
+        if (toon) n++;
+        if (woorden.length) { it._el.open = toon; if (toon) { markeer(it._titel, woorden); markeer(it._tekst, woorden); } }
+      });
+      h._el.hidden = !n; gevonden += n;
+      var a = document.querySelector('nav.inhoud a[data-h="' + h.id + '"]'); if (a) a.hidden = !n;
+    });
+    $('leeg').hidden = gevonden > 0;
+    var info = $('zoekInfo');
+    if (woorden.length) {
+      info.hidden = false;
+      info.textContent = gevonden + (gevonden === 1 ? ' onderwerp' : ' onderwerpen') + ' gevonden' + (elders ? ' · ' + elders + ' bij andere rollen (kies Alles)' : '') + '.';
+    } else info.hidden = true;
+    if (woorden.length) $('videoSectie').hidden = true;
+  }
+
+  /* ---- openen vanaf de knop ? (help.html#mijn-testen) ---- */
+  /* subpagina's zonder eigen stuk → het stuk waar ze in uitgelegd staan */
+  var ALIAS = { 'instellingen-drempels': 'instellingen-doelen', 'instellingen-uitz': 'instellingen-regels', 'instellingen-fasen': 'instellingen-regels',
+    'instellingen-slotdoelen': 'instellingen-richtwaarden', 'instellingen-bootvormen': 'instellingen-gen', 'instellingen-kracht_mod': 'instellingen-kracht_oef',
+    'instellingen-tss': 'instellingen-zones', 'index': 'index', 'mijn-home': 'mijn', 'trainers-home': 'trainers', 'dashboard-home': 'dashboard' };
+  function zoekItem(id) {
+    id = norm(id).replace(/^h-/, '');
+    if (ALIAS[id]) id = ALIAS[id];
+    var alle = []; H.forEach(function (h) { h.items.forEach(function (it) { alle.push(it); }); });
+    var exact = alle.filter(function (it) { return it.id === id; })[0];
+    if (exact) return exact;
+    var pref = alle.filter(function (it) { return id.indexOf(it.id + '-') === 0 || id.indexOf(it.id) === 0; }).sort(function (a, b) { return b.id.length - a.id.length; })[0];
+    return pref || null;
+  }
+  function open(id, smooth) {
+    if (!id) return;
+    /* trainer op dashboard.html = Mijn groepen */
+    if (/^dashboard($|-)/.test(id) && mijnRollen.length && mijnRollen.indexOf('hoofdtrainer') < 0 && mijnRollen.indexOf('trainer') >= 0) id = 'dashboard-mijngroepen';
+    var h = H.filter(function (x) { return x.id === id.replace(/^h-/, ''); })[0];
+    if (h && !h._el.hidden) { h._el.scrollIntoView({ block: 'start' }); return; }
+    var it = zoekItem(id); if (!it) return;
+    if (it._el.hidden) { $('zoek').value = ''; alles = true; ververs(); }
+    document.querySelectorAll('details.item.doel').forEach(function (x) { x.classList.remove('doel'); });
+    it._el.open = true; it._el.classList.add('doel');
+    setTimeout(function () { it._el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }); }, 30);
+  }
+
+  /* ---- start ---- */
+  bouwHandleiding();
+  alles = true; ververs();
+  var doel = decodeURIComponent((location.hash || '').slice(1));
+  $('zoek').addEventListener('input', function () { ververs(); });
+  window.addEventListener('hashchange', function () { open(decodeURIComponent(location.hash.slice(1)), true); });
+  var klaar = function (r) {
+    mijnRollen = (r || []).filter(function (x) { return ZIET[x]; });
+    if (mijnRollen.length) { alles = false; zetEigen(); }
+    ververs(); open(doel, false);
+    if (!mijnRollen.length) { VID_STAAT = 'afgemeld'; bouwVideos(); return; }
+    KKYKC.gs('getHelpVideos').then(function (d) { VIDEOS = (d && d.videos) || []; VID_STAAT = 'ok'; ververs(); },
+      function () { VID_STAAT = 'fout'; bouwVideos(); });
+  };
+  try {
+    if (window.KKYKC && KKYKC.aangemeld && KKYKC.aangemeld() && KKYKC.rollen) KKYKC.rollen().then(klaar, function () { klaar([]); });
+    else klaar([]);
+  } catch (e) { klaar([]); }
+})();
+</script>
+</body>
+</html>

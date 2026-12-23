@@ -98,7 +98,7 @@ function appStart(f){
    met de gevolgen. De server controleert opnieuw (rol, bevestiging, versie) en schrijft een Wijzigingslog. Niets wordt op het toestel bewaard. */
 var IN = { d: null, open: 0, bevestig: "WIJZIGEN", vuil: {} };
 var ROUTES = { doelen: "Trainingsdoelen", drempels: "Drempels automatische doelen", regels: "Evaluatieregels", uitz: "Testuitzonderingen", fasen: "Fasen (evaluatie)",
-  richtwaarden: "Richtwaarden per fase", slotdoelen: "Slotdoelen (generator)", bootvormen: "Bootvormen zondag (generator)", gen: "Jaarinstellingen (generator)", kracht_oef: "Krachtoefeningen", kracht_mod: "Krachtmodaliteiten", zones: "Zonesnelheden", tss: "TSS-tabel" };
+  richtwaarden: "Richtwaarden per fase", slotdoelen: "Slotdoelen (generator)", bootvormen: "Bootvormen zondag (generator)", gen: "Jaarinstellingen (generator)", kracht_oef: "Krachtoefeningen", kracht_mod: "Krachtmodaliteiten", helpvideos: "Helpvideo's", zones: "Zonesnelheden", tss: "TSS-tabel" };
 function $(id){ return document.getElementById(id); }
 function el(tag, attr, tekst){ var e = document.createElement(tag); if (attr) Object.keys(attr).forEach(function(k){ if (k === "class") e.className = attr[k]; else e.setAttribute(k, attr[k]); }); if (tekst != null) e.textContent = tekst; return e; }
 function isOpen(){ return Date.now() < IN.open; }

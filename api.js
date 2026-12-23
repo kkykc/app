@@ -324,6 +324,14 @@
       };
     })(),
     /* B3c: startpagina per rol – Mijn trainingen (Koppeling) → anders hoofdtrainer: dashboard → trainer: trainersportaal */
+    /* I: link naar de help voor de huidige pagina: <pagina>[-<subpagina>] (index/leeg = aanmelden en account) */
+    helpLink: function () {
+      var p = (location.pathname.split('/').pop() || 'index.html').toLowerCase().replace(/\.html$/, '') || 'index';
+      if (p === 'help') return 'help.html';
+      var sub = (location.hash || '').replace(/^#\/?/, '').split(/[\/?&]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      if (sub === 'home') sub = '';
+      return 'help.html#' + p + (sub ? '-' + sub : '');
+    },
     startpagina: function (r) { return r.indexOf('sporter') >= 0 ? 'mijn.html' : r.indexOf('hoofdtrainer') >= 0 ? 'dashboard.html' : r.indexOf('trainer') >= 0 ? 'trainers.html' : ''; },
     /* B3c/B3e: navigatiebalk bovenaan elke pagina. Altijd: de knop licht/donker (één instelling voor alle pagina's). Aangemeld met een rol: ook de
        pagina's die je rollen toelaten + Account (afmelden). opties.zonderLinks: enkel de themaknop (startpagina vóór wieBenIk). */
@@ -337,7 +345,13 @@
         var k = document.createElement('button'); k.type = 'button'; k.id = 'kkykcThema';
         k.style.cssText = 'margin-left:auto;flex:none;width:32px;height:30px;border-radius:15px;border:1px solid #444c56;background:#30363d;color:#fff;font-size:16px;line-height:1;cursor:pointer';
         k.onclick = function () { zetThema(huidigThema() === 'dark' ? 'light' : 'dark'); };
-        n.appendChild(L); n.appendChild(k);
+        /* I (22/12/2026): knop ? = helppagina, open op het stuk van de pagina (en subpagina) waar je nu bent: mijn.html#testen → help.html#mijn-testen */
+        var h = document.createElement('a'); h.id = 'kkykcHelp'; h.textContent = '?'; h.title = 'Help bij deze pagina'; h.setAttribute('aria-label', 'Help bij deze pagina');
+        h.style.cssText = 'flex:none;width:32px;height:30px;border-radius:15px;border:1px solid #444c56;background:#30363d;color:#fff;font:bold 16px/28px Arial,Helvetica,sans-serif;text-align:center;text-decoration:none';
+        h.href = 'help.html'; h.onclick = function () { h.href = KKYKC.helpLink(); };
+        if (/^help\.html$/i.test(location.pathname.split('/').pop() || '')) { h.setAttribute('aria-current', 'page'); h.style.background = '#c96008'; h.style.borderColor = '#c96008'; }
+        k.style.marginLeft = '0';
+        n.appendChild(L); n.appendChild(h); n.appendChild(k);
         document.body.insertBefore(n, document.body.firstChild);
         themaKnopBalk();
         /* C0: hoogte van de balk als CSS-variabele (--kkykc-balk-h) voor wat op de pagina zelf vast staat; nooit afdrukken (punt 3) */
