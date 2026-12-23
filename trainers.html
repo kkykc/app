@@ -173,7 +173,7 @@ function themaWissel(){ var n=themaHuidig()==="dark"?"light":"dark";
   <main id="app"><div class="leeg">Planning laden…</div></main>
   </section>
   <section id="v-bib" hidden></section><section id="v-team" hidden></section><section id="v-info" hidden></section>
-  <footer>K.K.Y.K.C. — Trainersportaal — enkel voor trainers · geef geen medische gegevens of volledige namen van sporters in<br><a href="privacy.html" style="color:inherit">Privacy</a> · niets van de gegevens wordt op dit toestel bewaard</footer>
+  <footer>K.K.Y.K.C. — Trainersportaal — enkel voor trainers · geef geen medische gegevens of volledige namen van sporters in<br><a href="privacy.html" style="color:inherit">Privacy</a> · om sneller te openen bewaart de app een kopie op dit toestel, enkel voor jouw account (max. 7 dagen; Afmelden wist alles)</footer>
 </div>
 <script>
 "use strict";
@@ -355,11 +355,15 @@ function status(p){
   const it = S.items[p.cel];
   if (it) return it.status === "ok" ? "ok" : it.status === "niet_doorgegaan" ? "nd" : "aangepast";
   if (p.dn > VANDAAG()) return "gepland";
-  return BEV_UITZ_WD.includes(wd(p.dn)) || (p.vv && p.vt) ? "vrij" : "tebev";   /* H2: flex-sessie = geen bevestiging (zoals donderdag) */
+  return BEV_UITZ_WD.includes(wd(p.dn)) || geenTraining(p) || (p.vv && p.vt) ? "vrij" : "tebev";   /* H2: flex-sessie = geen bevestiging (zoals donderdag); 23/12: + geen training */
 }
-const ST_TXT = {ok:"Zoals gepland", aangepast:"Aangepast", nd:"Niet doorgegaan", tebev:"Nog te bevestigen", gepland:"Gepland", vrij:"Geen bevestiging nodig (donderdag)"};
-function teBevestigen(){   // geladen weken, t.e.m. vandaag, zonder donderdagen
-  const weken = [...new Set(S.plan.map(p => p.w))], uit = {A:[], B:[], C:[]};
+/* 23/12/2026: "Geen training (Kerstmis)" e.d. is geen training: niet te bevestigen en niet als eerstvolgende training */
+function geenTraining(p){ return /^\s*geen (training|sessie)/i.test(String((p && p.inh) || "")); }
+const ST_TXT = {ok:"Zoals gepland", aangepast:"Aangepast", nd:"Niet doorgegaan", tebev:"Nog te bevestigen", gepland:"Gepland", vrij:"Geen bevestiging nodig (donderdag of geen training)"};
+function teBevestigen(){   // vorige + huidige (+ volgende) week, t.e.m. vandaag, zonder donderdagen en "geen training"
+  /* 23/12/2026: enkel het venster rond deze week, voor elke rol (een hoofdtrainer laadt het hele jaar → telde alles sinds januari) */
+  const alle = [...new Set(S.plan.map(p => p.w))].sort((a, b) => a - b), hw = S.meta && S.meta.weken ? huidigeWeek() : null, i = alle.indexOf(hw);
+  const weken = i < 0 ? alle : alle.filter(w => Math.abs(alle.indexOf(w) - i) <= 1), uit = {A:[], B:[], C:[]};
   ["A","B","C"].forEach(g => weken.forEach(w => sessies(g, w).forEach(p => { if (status(p) === "tebev") uit[g].push(p); })));
   return uit;
 }
@@ -1306,7 +1310,7 @@ function e2Ververs(){ clearTimeout(E2.t); E2.t = setTimeout(function(){ if (E2.r
 function e2Weken(){ return Object.keys((S.meta && S.meta.weken) || {}).map(Number).sort(function(a, b){ return a - b; }); }
 function e2Volgende(g){
   var vd = VANDAAG(), l = [];
-  e2Weken().forEach(function(w){ sessies(g, w).forEach(function(p){ var it = S.items[p.cel]; if (p.dn >= vd && !(it && it.status === "niet_doorgegaan")) l.push(p); }); });
+  e2Weken().forEach(function(w){ sessies(g, w).forEach(function(p){ var it = S.items[p.cel]; if (p.dn >= vd && !(it && it.status === "niet_doorgegaan") && !geenTraining(p)) l.push(p); }); });
   l.sort(function(a, b){ return a.dn - b.dn || String(a.dd).localeCompare(String(b.dd)); });
   return l[0] || null;
 }

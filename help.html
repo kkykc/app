@@ -124,7 +124,7 @@
       { id: 'mijn', titel: 'Mijn trainingen: de home', tw: 'home volgende training status vorige week 2 km tegels',
         t: '<p>De home toont in één oogopslag:</p><ul><li>de knop <b>Training invullen</b>;</li><li>je <b>volgende training</b> met inhoud, duur en doel;</li><li>je <b>trainingsstatus</b>: opbouw, onderhoud of afbouw over de laatste 4 weken;</li><li>je compliance van <b>vorige week</b>;</li><li>je laatste <b>2 km-testtijd</b>.</li></ul><p>Daaronder staan tegels naar de subpagina\'s: Kalender, Mijn laatste trainingen, Mijn vorm en status, Mijn compliance, Mijn testen en Mijn wedstrijden.</p>' },
       { id: 'mijn-kalender', titel: 'Kalender', tw: 'kalender planning week maand training gepland flex vrijwillig',
-        t: '<p>Alle geplande trainingen van je groep per dag. Tik op een training voor de details: inhoud, duur, doel en (na het invullen) de vergelijking met wat je deed.</p><ul><li><b>Flex</b>: een training die je binnen de week op een andere dag mag doen. Deed je ze op een andere dag, dan staat ze daar met het label ⇄ flex.</li><li><b>Vrijwillig</b> (bv. fitness of lopen): telt niet als gemist als je ze overslaat.</li></ul>' },
+        t: '<p>Alle geplande trainingen van je groep per dag. Tik op een training voor de details: inhoud, duur, doel en (na het invullen) de vergelijking met wat je deed. Op de gsm opent de <b>lijst</b>; bovenaan kies je Kalender of Lijst (de app onthoudt je keuze).</p><ul><li><b>Flex</b>: een training die je binnen de week op een andere dag mag doen. Deed je ze op een andere dag, dan staat ze daar met het label ⇄ flex.</li><li><b>Vrijwillig</b> (bv. fitness of lopen): telt niet als gemist als je ze overslaat.</li></ul>' },
       { id: 'mijn-laatste', titel: 'Mijn laatste trainingen', tw: 'laatste trainingen logboek vergelijking plan',
         t: '<p>Je recentste ingevulde trainingen. Per training zie je wat je invulde naast het plan: duur, afstand, belasting en RPE. De verwachte RPE en de geplande belasting verschijnen pas nadat je de training invulde.</p>' },
       { id: 'mijn-vorm', titel: 'Mijn vorm en status', tw: 'vorm fitheid vermoeidheid status trainingsstatus opbouw onderhoud afbouw vooruitzicht belasting zwaarte grafiek',
@@ -158,7 +158,7 @@
     ]},
     { id: 'dashboard', titel: 'Hoofdtrainers – Dashboard', rollen: ['hoofdtrainer'], items: [
       { id: 'dashboard', titel: 'Dashboard: de home', tw: 'dashboard home signalen te doen tegels',
-        t: '<p>Het dashboard opent op <b>Signalen</b> (wie heeft aandacht nodig?) en <b>Te doen</b>. Daaronder de tegels: Team-overzicht, Groepsanalyse per groep, Opmerkingen, Te controleren, Schema-evaluatie, Wedstrijden, Berekening, Excel met tabellen en Toegangsbeheer.</p>' },
+        t: '<p>Het dashboard opent op <b>Signalen</b> (wie heeft aandacht nodig?) en <b>Te doen</b>. Te controleren en Schema-evaluatie open je via het blok <b>Te doen</b>. Daaronder de tegels: Team-overzicht, Groepsanalyse per groep, Opmerkingen, Wedstrijden, Berekening, Excel met tabellen en Basisinstellingen (met daarin ook Toegangsbeheer).</p>' },
       { id: 'dashboard-team', titel: 'Team-overzicht', tw: 'team overzicht sporters belasting vorm compliance tabel',
         t: '<p>Alle sporters in één tabel: belasting, vorm, compliance en laatste invoer. Tik op een sporter voor zijn detailpagina met grafiek en trainingen. Daar staat ook zijn <b>trainingsstatus</b> (stijgend, onderhoud of dalend over de laatste 4 weken) en apart het <b>vooruitzicht</b> met de planning.</p>' },
       { id: 'dashboard-groep', titel: 'Groepsanalyse', tw: 'groepsanalyse groep a b c zones belasting week',
@@ -176,7 +176,7 @@
       { id: 'dashboard-excel', titel: 'Excel met tabellen', tw: 'excel download export tabellen',
         t: '<p>Download alle onderliggende tabellen als Excel-bestand, voor eigen analyse. Bevat gegevens van sporters: bewaar het niet op een gedeelde plek.</p>' },
       { id: 'dashboard-toegang', titel: 'Toegangsbeheer', tw: 'toegang aanvragen goedkeuren trainer toevoegen rol',
-        t: '<ul><li>Open aanvragen goedkeuren of weigeren (de tegel toont hoeveel er open staan).</li><li><b>Als trainer toevoegen</b>: een trainer rechtstreeks toegang geven met zijn e-mailadres.</li><li>Hoofdtrainers zien altijd alle groepen en staan daarom niet in de lijst "Trainers en hun groepen".</li></ul>' }
+        t: '<p>Je vindt dit in <b>Dashboard → Basisinstellingen → Toegangsbeheer</b>.</p><ul><li>Open aanvragen goedkeuren of weigeren (de tegel toont hoeveel er open staan).</li><li><b>Als trainer toevoegen</b>: een trainer rechtstreeks toegang geven met zijn e-mailadres.</li><li>Hoofdtrainers zien altijd alle groepen en staan daarom niet in de lijst "Trainers en hun groepen".</li></ul>' }
     ]},
     { id: 'planner', titel: 'Hoofdtrainers – Planner', rollen: ['hoofdtrainer'], items: [
       { id: 'planner', titel: 'De week bekijken', tw: 'planner week status gepubliceerd concept statusregel',
@@ -224,7 +224,7 @@
       { id: 'begrip-tss', titel: 'Belasting (TSS)', tw: 'tss belasting score',
         t: '<p>Maat voor hoe zwaar een training was: duur × zwaarte. 100 = één uur op drempeltempo.</p>' },
       { id: 'begrip-vorm', titel: 'Fitheid, vermoeidheid en vorm', tw: 'fitheid vermoeidheid vorm ctl atl tsb',
-        t: '<p>Fitheid = gemiddelde belasting over de laatste weken (traag). Vermoeidheid = belasting van de laatste dagen (snel). Vorm = fitheid min vermoeidheid.</p>' },
+        t: '<p>Fitheid = gemiddelde belasting over de laatste weken (traag). Vermoeidheid = belasting van de laatste dagen (snel). Vorm = fitheid min vermoeidheid.</p><p>De gestreepte lijn <b>fitheid volgens plan</b> start op de dag van je eerste invoer, met jouw fitheid van toen: zo zou je fitheid lopen als je sinds dan het schema volledig gevolgd had.</p>' },
       { id: 'begrip-status', titel: 'Trainingsstatus', tw: 'trainingsstatus status opbouw onderhoud afbouw stijgend dalend',
         t: '<p>Het verschil tussen de fitheid van gisteren en die van 4 weken eerder. Meer dan 2 punten erbij = opbouw (dashboard: stijgend), meer dan 2 punten eraf = afbouw (dalend), ertussen = onderhoud. De planning telt niet mee.</p>' },
       { id: 'begrip-compliance', titel: 'Compliance', tw: 'compliance',

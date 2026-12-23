@@ -239,7 +239,7 @@ function themaWissel(){ var n=themaHuidig()==="dark"?"light":"dark";
   <nav class="tabs" id="tabs"></nav>
   <div class="periode" id="periode" hidden></div>
   <main id="app"><div class="leeg">Planning laden…</div></main>
-  <footer>K.K.Y.K.C. — Trainingscoach — sportergegevens enkel voor de trainer<br><a href="privacy.html" style="color:inherit">Privacy</a> · niets van de gegevens wordt op dit toestel bewaard</footer>
+  <footer>K.K.Y.K.C. — Trainingscoach — sportergegevens enkel voor de trainer<br><a href="privacy.html" style="color:inherit">Privacy</a> · gegevens op dit toestel enkel als je op Account aanvinkt dat het je eigen toestel is (max. 7 dagen; Afmelden wist alles)</footer>
 </div>
 
 <script>
@@ -437,7 +437,8 @@ async function vernieuwLogboek(){
     const testInfo = ` Testtijden: ${rijen.length}` + (tt.meld.length ? ` (${esc(tt.meld.join(" · "))})` : "") + ((tst.fouten||[]).length ? ` (niet gelukt: ${esc(tst.fouten.join(" · "))})` : "") + ".";
     const fouten = log.fouten||[];
     box.innerHTML = `Logboek ingelezen: ${Object.keys(log.bladen).length} bladen` + (log.leden ? ` (${Object.keys(log.leden).length} leden)` : "") + (fouten.length ? `, <b>${fouten.length} niet gelukt</b>: ${esc(fouten.join(" · "))}` : ".") + testInfo;
-    if (!fouten.length) setTimeout(()=>box.remove(), 6000);
+    if (!fouten.length && !tt.meld.length && !(tst.fouten||[]).length) box.remove();   /* 23/12/2026: alles goed → geen melding (verschoof 6 s later de pagina) */
+    else if (!fouten.length) setTimeout(()=>box.remove(), 6000);
     herbereken();
     bewaarCache();
     return true;
@@ -1006,7 +1007,8 @@ function herbereken(){
     inv.forEach(e => loads[e.dn] = (loads[e.dn]||0) + e.load);
     S.plan.filter(p=>p.groep===g).forEach(p => plLoads[p.dn] = (plLoads[p.dn]||0) + p.tss);
     const vj = vjInvoer(s); vj.forEach(e => loads[e.dn] = (loads[e.dn]||0) + e.load);
-    const reeks = pmc(loads, Math.min(jaarStart, ...vj.map(e=>e.dn)), VANDAAG), plReeks = pmc(plLoads, jaarStart, VANDAAG+13, reeks.find(r=>r.dn===jaarStart-1));
+    const eerste = Math.min(...inv.concat(vj).map(e=>e.dn)), plStart = isFinite(eerste) ? Math.max(jaarStart, eerste) : jaarStart;   /* 23/12: plan-lijn vanaf de eerste invoer */
+    const reeks = pmc(loads, Math.min(jaarStart, ...vj.map(e=>e.dn)), VANDAAG), plReeks = pmc(plLoads, plStart, VANDAAG+13, reeks.find(r=>r.dn===plStart-1));
     const opDag = new Map(reeks.map(r=>[r.dn, r.ctl])), status = KSTATUS.bereken(n => opDag.has(n) ? opDag.get(n) : null, inv.concat(vj).map(e=>e.dn), VANDAAG);
     const laatst = reeks[reeks.length-1] || {ctl:0,atl:0,tsb:0}, gist = reeks[reeks.length-2] || {ctl:0,atl:0};
     const plOk = p => !p.geschrapt && p.dn<VANDAAG || (p.dn===VANDAAG && kp.some(k=>k.dn===VANDAAG && k.cel===p.cel));
@@ -3405,8 +3407,7 @@ function e3Home(){
   if (hoofd){
     var nOpm = A.invoer.filter(function(e){ return e.nota && e.dn >= VANDAAG - 14; }).length + (A.notities || []).filter(function(x){ return x.dn >= VANDAAG - 14; }).length;
     T.push(KKYKC.sub.tegelVrij("#opmerkingen", "Opmerkingen", nOpm + " (14 d)"));
-    T.push(KKYKC.sub.tegelVrij("#controle", "Te controleren", String(A.controle.length)));
-    T.push(KKYKC.sub.tegelVrij("#evaluatie", "Schema-evaluatie", (nEv || 0) + " hoog/middel"));
+    /* 23/12/2026: Te controleren en Schema-evaluatie enkel nog in het blok Te doen (stonden er dubbel) */
     T.push(KKYKC.sub.tegelVrij("#wed", "Wedstrijden", ""));
     T.push(KKYKC.sub.tegelVrij("#uitleg", "Berekening", "hoe de cijfers berekend worden"));
     T.push("<button type='button' class='kkykc-tegel' data-g1xlsx='1'><b>Excel met tabellen</b><span>alle tabellen downloaden (.xlsx)</span></button>");   /* G1: was een knop in de banner */

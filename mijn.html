@@ -105,7 +105,7 @@ a.knop.kkykc-home-actie{display:block;text-align:center;min-height:48px;line-hei
 <div id="pop" onclick="if(event.target===this)sluit()"><div class="k" id="popk" role="dialog" aria-modal="true"></div></div>
 <script>
 var D = null, DAGEN = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'], DK = ['ma','di','wo','do','vr','za','zo'];
-var WEERGAVE = 'kalender', KAL = [];
+var WEERGAVE = (window.innerWidth || 1000) < 600 ? 'lijst' : 'kalender', KAL = [];   /* 23/12/2026: gsm standaard Lijst (kalendervakjes te smal); eigen keuze blijft voorgaan */
 try { var w0 = localStorage.getItem('kkykc-mt-weergave'); if (w0 === 'lijst' || w0 === 'kalender') WEERGAVE = w0; } catch (e) {}
 function themaHuidig(){ var t = document.documentElement.getAttribute('data-theme'); if (t === 'light' || t === 'dark') return t;
   return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; }
@@ -169,6 +169,8 @@ function tssUur(rpe){ var t = T().rpe_per_uur, r = Math.max(0, Math.min(10, rpe)
 function rpeVanTssUur(x){ var t = T().rpe_per_uur; for (var r = 0; r < 10; r++) if (x <= t[r + 1]) return r + (x - t[r]) / ((t[r + 1] - t[r]) || 1); return 10; }
 /* kolom KA (extra uitleg) staat in het schema meestal al achteraan in de inhoud (na ' | '): enkel tonen als ze er nog niet in zit */
 function normTxt(t){ return String(t || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+/* 23/12/2026: schematekst leesbaar – ' -- ' = nieuwe regel, ' // ' = keuze (nieuwe regel met 'of') */
+function leesbaar(t){ return String(t || '').replace(/\s+--\s+/g, '\n').replace(/\s+\/\/\s+/g, '\nof '); }
 function extraTekst(p){ var x = normTxt(p.ext); return x && normTxt(p.inh).indexOf(x) < 0 ? p.ext : ''; }
 function metRem(p){ return /\bmet\s+rem\b/i.test((p.inh || '') + ' ' + (p.ext || '')); }
 function planTss(p){
@@ -388,7 +390,7 @@ function extraBlok(p){
   return h;
 }
 function planBlok(p, ingevuld){
-  var h = '<div class="blok"><b>Geplande inhoud</b><div class="inh">' + esc(p.inh || '–') + (extraTekst(p) ? '\n' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p);
+  var h = '<div class="blok"><b>Geplande inhoud</b><div class="inh">' + esc(leesbaar(p.inh) || '–') + (extraTekst(p) ? '\n' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p);
   if (!ingevuld && (p.duur || p.km)) h += '<div class="mu">± ' + (p.duur ? Math.round(p.duur) + ' min' : '') + (p.duur && p.km ? ' · ' : '') + (p.km ? '± ' + fmt(p.km, 1) + ' km' : '') + '</div>';
   var zn = R().zones || [];
   if (p.z && p.z.some(function(v){ return v; }) && zn.length)
@@ -400,7 +402,7 @@ function planBlok(p, ingevuld){
 /* E1: één geplande training als kaart (lijst en home: volgende training) */
 function dagKaart(p, i){
   return '<div class="dag"><b>' + esc(datum(p.d)) + (p.dd ? ' · ' + esc(p.dd) : '') + '</b>' + chip(i) + tlPil(p) +
-    '<div class="inh">' + esc(p.inh) + (extraTekst(p) ? '<br>' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p) +
+    '<div class="inh">' + esc(leesbaar(p.inh)) + (extraTekst(p) ? '<br>' + esc(extraTekst(p)) : '') + '</div>' + extraBlok(p) +
     (p.duur ? '<div class="mu">± ' + Math.round(p.duur) + ' min' + (p.km ? ' · ± ' + String(Math.round(p.km * 10) / 10).replace('.', ',') + ' km' : '') + '</div>' : '') + '</div>';
 }
 function lijst(){
@@ -489,7 +491,7 @@ function blokWeken(){
     (x.extra || []).forEach(function(t){ if (t.b && t.b.l != null) o.tu += t.b.l; o.ex = (o.ex || 0) + 1; }); });
   var ws = Object.keys(wk).map(Number).sort(function(a, b){ return b - a; }).slice(0, 5);
   if (!ws.length) return '';
-  return '<h2>Gepland en gedaan per week</h2><div class="scroll"><table><thead><tr><th>Week</th><th>Trainingen</th><th>Belasting</th><th>Zwaarte t.o.v. plan</th></tr></thead><tbody>' +
+  return '<h2>Gepland en gedaan per week</h2><div class="scroll"><table><thead><tr><th>Week</th><th>Trainingen</th><th>Belasting</th><th>Gevoelde zwaarte (RPE) t.o.v. plan</th></tr></thead><tbody>' +
     ws.map(function(w){ var o = wk[w], q = o.tp ? o.tu / o.tp : null, dr = o.dr.length ? o.dr.reduce(function(a, b){ return a + b; }, 0) / o.dr.length : null;
       return '<tr><td>W' + isoWeek(w) + ' <span class="mu">' + ddmm(w) + '</span>' + (w + 6 >= vand ? ' <span class="mu">(lopend)</span>' : '') + '</td><td>' + o.gd + ' van ' + o.gp + (o.ex ? ' <span class="mu">+ ' + o.ex + ' extra</span>' : '') + '</td>' +
         '<td>' + (q == null ? '<span class="mu">–</span>' : '<span class="pil ' + (q >= 0.8 && q <= 1.2 ? 'p-ok' : q >= 0.5 && q <= 1.5 ? 'p-warn' : 'p-bad') + '">' + Math.round(q * 100) + ' % van het plan</span>') + '</td>' +
@@ -619,6 +621,8 @@ var KSTATUS = (function(){
   return {DAGEN: DAGEN, GRENS: GRENS, bereken: bereken};
 })();
 if (typeof module !== 'undefined') module.exports = KSTATUS;
+/* 23/12/2026: verschil = verschil van de getoonde (afgeronde) getallen, anders '8 − 4 = +3,6' */
+function verschilT(s){ var d = Math.round(s.nu) - Math.round(s.toen); return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d); }
 /* ---------- B7 (22/11/2026, enkel de app): jaarbeeld zoals het dashboard ----------
    D.pj = geplande trainingen van je groep van het hele jaar (API mijnData, trainerslog toegepast). Daarmee: dezelfde koppeling gepland ↔ ingevuld,
    compliance, fitheid/vermoeidheid/vorm (met fitheid volgens plan) en het vooruitzicht als op het dashboard; de trainingsstatus kijkt enkel naar het verleden (KSTATUS).
@@ -690,7 +694,9 @@ function jaarBeeld(){
   var p0 = D.jaar ? Math.round(Date.UTC(Number(D.jaar), 0, 1) / 864e5) : vand;
   var start = Math.min.apply(null, pl.map(function(p){ return p.dn; }).concat([p0]));
   var vj = vorigJaarLoads(), vjD = Object.keys(vj).map(Number); vjD.forEach(function(n){ loads[n] = (loads[n] || 0) + vj[n]; });
-  var reeks = pmcLoop(loads, Math.min.apply(null, [start].concat(vjD)), vand), s0 = reeks.filter(function(r){ return r.n === start - 1; })[0], plReeks = pmcLoop(plLoads, start, vand + 13, s0);
+  /* 23/12/2026: plan-lijn vanaf de eerste invoer (ook vorig jaar), met dezelfde fitheid als de sporter: 'als je sinds je eerste invoer het schema volgde' */
+  var eerste = Math.min.apply(null, inv.map(function(e){ return e.dn; }).concat(vjD)), plStart = isFinite(eerste) ? Math.max(start, eerste) : start;
+  var reeks = pmcLoop(loads, Math.min.apply(null, [start].concat(vjD)), vand), s0 = reeks.filter(function(r){ return r.n === plStart - 1; })[0], plReeks = pmcLoop(plLoads, plStart, vand + 13, s0);
   var opDag = {}; reeks.forEach(function(r){ opDag[r.n] = r.ctl; });
   var status = KSTATUS.bereken(function(n){ return n in opDag ? opDag[n] : null; }, inv.map(function(e){ return e.dn; }).concat(vjD), vand);
   var nu = reeks[reeks.length - 1], gist = reeks[reeks.length - 2] || {ctl: 0, atl: 0};
@@ -746,7 +752,7 @@ function blokStatus(J){
       '<div class="tegel"><div class="k">Status</div><div class="v">' + pil + '</div><div class="f">laatste 4 weken</div></div>' +
       '<div class="tegel"><div class="k">Fitheid nu</div><div class="v">' + fmt(s.nu, 0) + '</div><div class="f">gisteren</div></div>' +
       '<div class="tegel"><div class="k">4 weken eerder</div><div class="v">' + fmt(s.toen, 0) + '</div><div class="f">' + ddmm(s.van) + '</div></div>' +
-      '<div class="tegel"><div class="k">Verschil</div><div class="v">' + (s.dz > 0 ? '+' : '') + fmt(s.dz, 1) + '</div><div class="f">punten fitheid</div></div></div>' +
+      '<div class="tegel"><div class="k">Verschil</div><div class="v">' + verschilT(s) + '</div><div class="f">punten fitheid</div></div></div>' +
       '<div class="dag" style="border-left:4px solid var(--' + st[3] + ')">' + esc(t) + '</div>';
   }
   h += '<details class="ex"><summary>Wat betekent dit?</summary><ul>' +
@@ -763,7 +769,7 @@ function blokVooruit(J){
   var p = J.proj, h = '<h2>Vooruitzicht</h2>';
   if (!p) return h + '<p class="mu">Nog geen vooruitzicht: daarvoor zijn ingevulde trainingen en minstens 2 weken planning vooruit nodig.</p>';
   var wk = Math.round(p.H / 7), dz = p.zo - p.nu;
-  var t = 'Je deed de laatste 4 weken ' + pctT(p.r) + ' van de geplande belasting. Train je zo verder, dan gaat je fitheid de komende ' + wk + ' weken van ' + fmt(p.nu, 0) + ' naar ' + fmt(p.zo, 0) + '.';
+  var t = 'Je deed de laatste 4 weken ' + pctT(p.r) + ' van de geplande belasting. Train je zo verder, dan ' + (fmt(p.nu, 0) === fmt(p.zo, 0) ? 'blijft je fitheid de komende ' + wk + ' weken op ' + fmt(p.nu, 0) : 'gaat je fitheid de komende ' + wk + ' weken van ' + fmt(p.nu, 0) + ' naar ' + fmt(p.zo, 0)) + '.';   /* 23/12: niet meer 'van 8 naar 8' */
   if (dz <= 2) t += ' Met één training per week extra kom je op ' + fmt(p.extra, 0) + (p.plan > p.zo + 1 ? ', als je het schema volledig volgt op ' + fmt(p.plan, 0) : '') + '.';
   if (p.plan < p.nu - 2) t += ' Ook het schema zelf plant de komende weken minder belasting (fitheid volgens plan ' + fmt(p.plan, 0) + '): dat is meestal bewust, bv. een rustweek of de aanloop naar een wedstrijd.';
   h += '<div class="tegels">' +
@@ -842,7 +848,7 @@ function blokCompliance(J){
     '<div class="tegel"><div class="k">Laatste 4 weken</div><div class="v">' + complPilM(C.vier) + '</div><div class="f">' + C.u4 + ' van ' + C.b4 + ' gedaan</div></div>' +
     '<div class="tegel"><div class="k">Seizoen ' + esc(D.jaar || '') + '</div><div class="v">' + complPilM(C.seizoen) + '</div><div class="f">' + C.u + ' van ' + C.b + ' gedaan</div></div>' +
     '<div class="tegel"><div class="k">Extra trainingen</div><div class="v">' + C.extra + '</div><div class="f">niet gepland, wel ingevuld</div></div></div>';
-  if (ws.length) h += '<div class="scroll"><table><thead><tr><th>Week</th><th>Gedaan</th><th>Compliance</th><th>Belasting</th><th>Zwaarte t.o.v. plan</th></tr></thead><tbody>' +
+  if (ws.length) h += '<div class="scroll"><table><thead><tr><th>Week</th><th>Gedaan</th><th>Compliance</th><th>Belasting</th><th>Gevoelde zwaarte (RPE) t.o.v. plan</th></tr></thead><tbody>' +
     ws.map(function(w){ var o = J.W[w], q = o.tp ? o.tu / o.tp : null, noot = [];
       if (o.tc) noot.push(o.tc + ' te controleren'); if (o.nGeschrapt) noot.push(o.nGeschrapt + ' niet doorgegaan');
       return '<tr><td>W' + isoWeek(w) + ' <span class="mu">' + ddmm(w) + '</span>' + (w === hw ? ' <span class="mu">(lopend)</span>' : '') + '</td>' +
