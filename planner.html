@@ -956,7 +956,7 @@ function genConcept(s){ return s && s.status === "concept" && String(s.gewijzigd
 /* ---------------- F5a: generator (weekvoorstel / mesocyclus) – rekent op de server (Generator.gs), hier enkel voorbeeld + bewaren ---------------- */
 async function openVoorstel(n){
   const titel = n > 1 ? "Mesocyclus voorstellen (W" + S.week + "–W" + Math.min(S.week + n - 1, S.d.aantal_weken) + ")" : "Week voorstellen (W" + S.week + ")";
-  const o = dlg(`<h2>${titel}</h2><div class="klein">Concept voor groep A en B volgens fase, belastingdoel, sjablonen, slotdoelen en de bibliotheek. Groep C: geen voorstel.
+  const o = dlg(`<h2>${titel}</h2><div class="klein">Concept voor groep A en B volgens fase, belastingdoel, sjablonen, slotdoelen en de bibliotheek. Groep C: de lessenreeks van het draaiboek C-groep (nieuwe reeks na Start2Kayak of een instapmoment uit de kalender), geen TSS.
     Bestaande en gepubliceerde sessies en bevroren dagen blijven ongewijzigd; enkel eerdere voorstellen die je niet aanpaste worden vervangen.</div>
     <div id="v-inh" class="prev">Voorstel berekenen…</div><div class="fout" id="v-fout"></div>
     <div class="knoppen"><button class="btn rand" data-sluit>Annuleren</button><button class="btn rand" id="v-opn" hidden>Opnieuw berekenen</button><button class="btn" id="v-ok" disabled>Bewaren als concept</button></div>`);
@@ -977,6 +977,14 @@ async function openVoorstel(n){
         h += `<div class="vs-g">Groep ${g} ${tssPil(gi)} <span class="pil p-grijs">T3+ ${fmt(gi.t3plus,0)} % (max ${fmt(gi.max_t3plus,0)})</span> <span class="pil p-grijs">zwaar ${gi.zwaar}</span></div>`;
         h += `<table class="vs-tab"><tbody>${ss.map(s => `<tr><td>${s.categorie === "opwarming" ? "opwarming" : DG[(new Date(dnIso(s.datum) * 864e5).getUTCDay() + 6) % 7] + " " + ddmm(s.datum) + " " + esc(s.dagdeel)}</td><td>${s.categorie === "opwarming" ? "" : doelChip(s.doel_keuze)}</td><td>${s.gen && s.gen.duur ? uurMin(s.gen.duur) : ""}${s.gen && s.gen.tss ? " · TSS " + fmt(s.gen.tss,0) : ""}</td><td class="u">${esc(s.waarom_nu || "")}</td></tr>`).join("") || '<tr><td colspan="4" class="u">Geen nieuwe sessies (alles bezet, bevroren of gepubliceerd).</td></tr>'}</tbody></table>`;
       });
+      /* 24/12: groep C – lessenreeks draaiboek (geen TSS) */
+      const gc = r.groepen.C;
+      if (gc) {
+        const sc = r.nieuw.filter(s => s.groep === "C");
+        const reeks = gc.reeks_start ? `lessenreeks sinds ${ddmm(gc.reeks_start)} (${esc(gc.reeks_bron)})` : "geen lopende lessenreeks";
+        h += `<div class="vs-g">Groep C <span class="pil p-grijs">${reeks}</span>${gc.lessen && gc.lessen.length ? ` <span class="pil p-info">les ${gc.lessen.join(", ")}</span>` : ""}${gc.vervolg ? ` <span class="pil p-grijs">herhaling ${gc.vervolg}</span>` : ""}</div>`;
+        h += `<table class="vs-tab"><tbody>${sc.map(s => `<tr><td>${DG[(new Date(dnIso(s.datum) * 864e5).getUTCDay() + 6) % 7] + " " + ddmm(s.datum) + " " + esc(s.dagdeel)}</td><td>${doelChip(s.doel_keuze)}</td><td>${esc(s.tekst_vast || "")}</td><td class="u">${esc(s.waarom_nu || "")}</td></tr>`).join("") || '<tr><td colspan="4" class="u">Geen nieuwe sessies (alles bezet, bevroren of gepubliceerd).</td></tr>'}</tbody></table>`;
+      }
       if (r.vervangen.length) h += `<div class="klein">Vervangt ${r.vervangen.length} eerder${r.vervangen.length > 1 ? "e voorstellen" : " voorstel"} (niet aangepast).</div>`;
       if (r.overgeslagen.length) h += `<details class="klein"><summary>${r.overgeslagen.length} slot(s) niet aangeraakt</summary>${r.overgeslagen.map(esc).join("<br>")}</details>`;
       if (r.meldingen.length) h += `<ul class="vs-mel">${r.meldingen.map(m => `<li><span class="pil ${melPil(m.ernst)}">${esc(m.id)}</span> ${esc(m.tekst)}</li>`).join("")}</ul>`;

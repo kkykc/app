@@ -59,7 +59,7 @@
         <h2 style="font-size:18px;margin:6px 0 8px" id="aanvraagKop">Toegang aanvragen</h2>
         <p id="aanvraagTekst"></p>
         <div id="sporterUitleg" hidden class="uitleg">
-          <p><b>Sporter?</b> Vul na elke training het trainingsformulier in, met dit Google-account. Zodra de hoofdtrainer je account gekoppeld heeft, zie je hier je trainingen, je planning en je evolutie.</p>
+          <p><b>Sporter?</b> Je kan meteen trainingen invullen via het formulier, met <b>hetzelfde Google-account</b> als hier. Niets gaat verloren: je trainingen worden bewaard en komen in je logboek zodra de hoofdtrainer je account gekoppeld heeft. Daarna zie je hier je trainingen, je planning en je evolutie.</p>
           <p><a class="hoofd" id="naarForm" href="#" target="_blank" rel="noopener">Training invullen (formulier)</a></p>
         </div>
         <div id="aanvraagForm" hidden>
@@ -90,7 +90,7 @@
       </section>
     </div>
   </div>
-  <p class="zacht" style="margin-top:18px"><a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">5d6a937779</span></p>
+  <p class="zacht" style="margin-top:18px"><a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">c62a5d94d9</span></p>
 </main>
 <script>
 (function () {
@@ -141,7 +141,7 @@
     var a = d.aanvraag, el = $('aanvraagTekst');
     $('aanvraagForm').hidden = true; $('sporterUitleg').hidden = true; el.className = '';
     $('aanvraagKop').textContent = 'Toegang aanvragen';   /* 23/12: app is gelanceerd, geen testteksten meer */
-    if (a && a.status === 'open') { el.textContent = 'Je aanvraag als ' + (ROLNAAM[a.rol] || a.rol) + ' is ontvangen. De hoofdtrainer geeft je toegang; kom later terug of meld je opnieuw aan.'; $('sporterUitleg').hidden = a.rol !== 'sporter'; return; }
+    if (a && a.status === 'open') { el.textContent = 'Je aanvraag als ' + (ROLNAAM[a.rol] || a.rol) + ' is ontvangen. ' + (a.rol === 'sporter' ? 'Vul alvast een training in: daarmee koppelt de hoofdtrainer je account. Kom later terug of meld je opnieuw aan.' : 'De hoofdtrainer geeft je toegang; kom later terug of meld je opnieuw aan.'); $('sporterUitleg').hidden = a.rol !== 'sporter'; return; }
     if (a && a.status === 'afgewezen') { el.textContent = 'Je aanvraag werd niet goedgekeurd. Contacteer de hoofdtrainer.'; return; }
     /* tester zonder rol (bv. sporter zonder Koppeling) of, na de lancering, iedereen zonder rol: zelfde aanvraag */
     el.textContent = 'Je account is nog niet gekoppeld aan een rol in de app. Vraag hieronder toegang aan.';

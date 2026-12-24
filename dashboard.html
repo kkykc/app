@@ -3111,23 +3111,34 @@ toegangTeken = function(o, t){
     appPilotTel(r);
     /* B6c: na de lancering (app_live) is dit de enige aanvraagweg → "Toegang tot de app" i.p.v. testers */
     if (r.live){ d.querySelector("h4").textContent = "Toegang tot de app"; d.querySelector("#pilotToe").textContent = "Toegang geven";
-      d.querySelector("p.muted").textContent = "Wie zich aanmeldt zonder rol, vraagt op de startpagina toegang aan als sporter, trainer of hoofdtrainer; de aanvraag verschijnt hier. Trainer en hoofdtrainer komen bij Toestaan ook in Toegangsbeheer. Sporters: zet hun Koppeling in Trainingsdata (tab Koppeling)."; }
+      d.querySelector("p.muted").textContent = "Wie zich aanmeldt zonder rol, vraagt op de startpagina toegang aan als sporter, trainer of hoofdtrainer; de aanvraag verschijnt hier. Trainer en hoofdtrainer: Toestaan (komt ook in Toegangsbeheer). Sporter: de rol volgt uit de Koppeling in Trainingsdata" + (r.stand_jaar ? " " + r.stand_jaar : "") + " (menu Formulier › Nieuwe invullers toevoegen); de aanvraag sluit vanzelf zodra het account gekoppeld is."; }
+    /* K 24/12: aanvragen die intussen gekoppeld zijn, werden afgesloten */
+    if (r.gekoppeld && r.gekoppeld.length) melding(r.gekoppeld.map(function(x){ return esc(x.email) + " is gekoppeld als " + esc(x.blad) + (x.groep && x.groep !== "?" ? " (groep " + esc(x.groep) + ")" : x.groep === "" ? " – nog geen groep: Groepen en leden" : ""); }).join("<br>") + "<br>Aanvraag afgesloten.");
     /* aanvragen (open en afgewezen) */
     var a = d.querySelector("#pilotAanv"); a.textContent = "";
     var aanv = r.aanvragen || [];
     if (aanv.length){
       var h = document.createElement("p"); h.style.cssText = "margin:4px 0"; h.innerHTML = "<b>Aanvragen</b> (" + aanv.filter(function(x){ return x.status === "open"; }).length + " open)"; a.appendChild(h);
       var ta = document.createElement("table"); ta.className = "tg-t pilot-t pilot-aanv";
-      ta.innerHTML = "<thead><tr><th>Naam en e-mail</th><th>Vraagt</th><th>Rol geven</th><th></th></tr></thead>";
+      ta.innerHTML = "<thead><tr><th>Naam en e-mail</th><th>Vraagt</th><th>Rol geven / stand</th><th></th></tr></thead>";
       var ba = document.createElement("tbody");
       aanv.forEach(function(x){
         var tr = document.createElement("tr"); if (x.status === "afgewezen") tr.style.opacity = "0.6";
         var tn = cel(tr, x.naam); tn.appendChild(document.createElement("br"));
         var kl = document.createElement("small"); kl.className = "muted"; kl.textContent = x.email + " · " + String(x.tijd || "").replace("T", " "); tn.appendChild(kl);
         cel(tr, (PILOT_VRAAG[x.rol] || x.rol) + (x.rol === "sporter" ? (x.toestemming ? " · 16+/toestemming ouder aangevinkt" : " · zonder vinkje toestemming") : "") + (x.status === "afgewezen" ? " (afgewezen)" : ""));   /* B6c */
-        var s = pilotRolKeuze(x.rol === "sporter" ? "tester" : x.rol); cel(tr, "").appendChild(s);
+        /* K 24/12: sporter = geen rol om te geven; toon wat er nog moet gebeuren (Koppeling in Trainingsdata) */
+        if (x.rol === "sporter"){
+          var st = x.stand || {}, sc = cel(tr, ""); sc.colSpan = 1;
+          sc.textContent = st.blad ? "Gekoppeld als " + st.blad + (st.groep === "" ? " – nog geen groep (Groepen en leden)" : "")
+            : st.onbekend ? st.onbekend + " training(en) wachten in Trainingsdata (tab Onbekend) → menu Formulier › Nieuwe invullers toevoegen"
+            : "Nog geen training ingevuld. Vraag een eerste training via het formulier, daarna menu Formulier › Nieuwe invullers toevoegen.";
+          var td = cel(tr, ""); td.style.whiteSpace = "nowrap";
+        } else {
+        var s = pilotRolKeuze(x.rol); cel(tr, "").appendChild(s);
         var td = cel(tr, ""); td.style.whiteSpace = "nowrap";
         td.appendChild(knop("Toestaan", function(b){ gs("pilotZet", x.email, s.value).then(function(r2){ teken(r2); melding(esc(x.email) + " heeft nu toegang als " + esc(PILOT_ROL[s.value]) + "."); }, mislukt(b, "Toestaan")); }));
+        }
         if (x.status === "open"){ td.appendChild(document.createTextNode(" ")); td.appendChild(knop("Afwijzen", function(b){ gs("pilotAfwijzen", x.email).then(teken, mislukt(b, "Afwijzen")); })); }
         ba.appendChild(tr);
       });
