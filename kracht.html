@@ -6,7 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>KKYKC – 1RM en gewichtenlijst</title>
-<!-- H5b (23/12/2026): 1RM-beheer en gewichtenlijst voor trainers (eigen groepen) en hoofdtrainers (alle groepen).
+<!-- H5c (24/12/2026): + progressie (kerntests, trek/duw, volume-load) en geplande krachtsessies per soort.
+     H5b (23/12/2026): 1RM-beheer en gewichtenlijst voor trainers (eigen groepen) en hoofdtrainers (alle groepen).
      Gegevens enkel via de API (getKrachtGroep e.a., ApiKracht.gs); geen namen of waarden in deze code. Niets bewaard op het toestel.
      Jeugdregels (jonger dan 18 of < 1 jaar krachtervaring): geen 1RM-test, geen %1RM > 85 %, gewichtenlijst toont RIR – tenzij "1RM-test toegelaten". -->
 <style>
@@ -72,6 +73,12 @@
     <p class="mu">Getest = echte 1RM-test met toezicht · Geschat = Epley uit 2–10 herhalingen tot (bijna) falen · Trainer = jouw inschatting. Wat een trainer invult, is meteen bevestigd. Een schatting van de sporter zelf blijft "niet bevestigd" tot je op Bevestigen tikt.</p>
   </section>
 
+  <section id="secProg" class="noprint" hidden>
+    <h2>Progressie en kracht per soort</h2>
+    <div class="scroll" id="prog"></div>
+    <div id="soorten"></div>
+    <p class="mu">Kerntests: laatste 1RM-waarden (max. 8 per oefening). Trek/duw = liggend roeien ÷ bankdrukken (kajakkers &gt; 100 %). Volume-load = sets × herhalingen × kg uit wat de sporter zelf invulde in Mijn trainingen (optioneel; telt niet mee in de belasting/TSS).</p>
+  </section>
   <footer>Krachtwaarden blijven in de eigen opslag van de app (niet in Planning KKYKC). · <a href="help.html#kracht-1rm">Uitleg</a> · <a href="privacy.html">Privacy</a></footer>
 </main>
 <script>
@@ -103,10 +110,31 @@
     $('jmax').textContent = S.jmax || 85;
     if (!OEF || !S.oef.some(function (o) { return o.id === OEF; })) OEF = (S.oef[0] || {}).id || '';
     if (!LIJST.length) S.oef.filter(function (o) { return o.kern; }).forEach(function (o) { LIJST.push({ oef: o.id, pct: 72 }); });
-    $('secLijst').hidden = false; $('secBeheer').hidden = false;
-    tekenLijst(); tekenBeheer();
+    $('secLijst').hidden = false; $('secBeheer').hidden = false; $('secProg').hidden = !S.kern;
+    tekenLijst(); tekenBeheer(); tekenProg();
   }
 
+  /* ---------- H5c (24/12/2026): progressie per sporter + geplande krachtsessies per soort ---------- */
+  function spark(l) {
+    if (!l || l.length < 2) return '';
+    var w = 90, h = 24, v = l.map(function (x) { return x[1]; }), mn = Math.min.apply(null, v), mx = Math.max.apply(null, v), sp = (mx - mn) || 1;
+    return '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" style="color:var(--or);vertical-align:middle" role="img" aria-label="verloop"><polyline fill="none" stroke="currentColor" stroke-width="2" points="' +
+      v.map(function (x, i) { return (i * w / (v.length - 1)).toFixed(1) + ',' + (h - 3 - (x - mn) / sp * (h - 6)).toFixed(1); }).join(' ') + '"/></svg>';
+  }
+  function tekenProg() {
+    if (!S.kern) return;
+    var kern = S.kern || [];
+    var cel = function (sp, id) { var l = (sp.hist || {})[id]; if (!l || !l.length) return '<span class="mu">–</span>'; var a = l[0], z = l[l.length - 1], d = Math.round((z[1] - a[1]) * 10) / 10;
+      return spark(l) + ' <b>' + kg(z[1]) + '</b>' + (l.length > 1 ? ' <span class="mu">(' + (d >= 0 ? '+' : '') + kg(d) + ')</span>' : '') + (z[3] ? '' : ' <span class="mu">*</span>'); };
+    $('prog').innerHTML = !S.sporters.length ? '' : '<table><thead><tr><th>Sporter</th>' + kern.map(function (id) { return '<th>' + esc(oefN(id)) + '</th>'; }).join('') + '<th>Trek/duw</th><th>Volume-load 4 wk</th></tr></thead><tbody>' +
+      S.sporters.map(function (sp) { return '<tr><td>' + esc(sp.n) + '</td>' + kern.map(function (id) { return '<td>' + cel(sp, id) + '</td>'; }).join('') +
+        '<td>' + (sp.ratio != null ? '<b' + (sp.ratio < 100 ? ' style="color:var(--warn)"' : '') + '>' + sp.ratio + ' %</b>' : '<span class="mu">–</span>') + '</td>' +
+        '<td>' + (sp.nlog4 ? kg(sp.vl4) + ' kg <span class="mu">(' + sp.nlog4 + '× ingevuld)</span>' : '<span class="mu">niet ingevuld</span>') + '</td></tr>'; }).join('') + '</tbody></table>';
+    var pl = S.plan || {}, so = pl.soorten || {}, ks = Object.keys(so);
+    $('soorten').innerHTML = '<h3 style="font-size:15px;margin:14px 0 4px">Geplande krachtsessies per soort – groep ' + esc(S.groep) + '</h3>' + (ks.length ? '<table><thead><tr><th>Soort</th><th>Laatste 8 weken</th><th>Komende 4 weken</th><th>Waarvan vrijwillig</th></tr></thead><tbody>' +
+      ks.sort().map(function (k) { return '<tr><td>' + esc(k) + '</td><td>' + so[k].voor + '</td><td>' + so[k].na + '</td><td>' + so[k].vrij + '</td></tr>'; }).join('') + '</tbody></table>'
+      : '<p class="mu">Geen krachtsessies met oefeningen gepland van ' + esc(dmy(pl.van)) + ' tot ' + esc(dmy(pl.tot)) + '.</p>');
+  }
   /* ---------- gewichtenlijst ---------- */
   function gewicht(sp, it) {
     var r = (sp.o || {})[it.oef];

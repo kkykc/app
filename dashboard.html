@@ -909,21 +909,23 @@ function belastingInvoer(e){
   return {l: mi/60*tssUur(r), bron:"soort", f:`geen RPE: ${fmt(mi,0)} min × ${fmt(tssUur(r),0)} TSS/u (typische RPE ${fmt(r,1)} voor ${k})${sch}`};
 }
 /* ---------- trainingsstatus (23/12/2026): enkel op basis van het verleden – gedeeld door Mijn trainingen en het dashboard ----------
-   status = fitheid (CTL) gisteren − fitheid 28 dagen eerder: > +2 opbouw, < −2 afbouw, anders onderhoud. De planning telt niet mee
+   status = fitheid (CTL) gisteren − fitheid 28 dagen eerder: > +grens opbouw, < −grens afbouw, anders onderhoud.
+   24/12/2026 (beslissing hoofdtrainer): grens = 5 % van de fitheid 28 dagen eerder, minstens 2 punten (vroeger altijd 2: bij fitheid 60 = 3 %, bijna nooit onderhoud). De planning telt niet mee
    (vroeger: verwachte fitheid over max. 6 weken = plan × eigen uitvoering). 28 dagen = zelfde weekdag, dus het weekritme stoort niet.
    kort = de eerste invoer is nog geen 28 dagen oud · leeg = in minstens 2 van de laatste 4 weken niets ingevuld (niet getraind of niet ingevuld: niet te weten). */
 var KSTATUS = (function(){
-  var DAGEN = 28, GRENS = 2, MAX_LEEG = 2;
+  var DAGEN = 28, GRENS = 2, PCT = 0.05, MAX_LEEG = 2;
+  function grens(toen){ return Math.max(GRENS, PCT * Math.abs(Number(toen) || 0)); }
   /* ctlOp(n) = fitheid op dag n (of null) · dagen = dagnummers met een invoer · vand = dagnummer van vandaag */
   function bereken(ctlOp, dagen, vand){
     var g = vand - 1, nu = ctlOp(g), toen = ctlOp(g - DAGEN), eerste = dagen.length ? Math.min.apply(null, dagen) : null, leeg = 0;
     if (eerste == null || eerste > g - DAGEN || nu == null || toen == null) return {st: 'kort'};
     for (var b = 0; b < 4; b++){ var tot = g - 7 * b; if (!dagen.some(function(n){ return n <= tot && n > tot - 7; })) leeg++; }
     if (leeg >= MAX_LEEG) return {st: 'leeg', leeg: leeg};
-    var dz = nu - toen;
-    return {st: dz > GRENS ? 'op' : dz < -GRENS ? 'af' : 'gelijk', nu: nu, toen: toen, dz: dz, van: g - DAGEN, tot: g};
+    var dz = nu - toen, gr = grens(toen);
+    return {st: dz > gr ? 'op' : dz < -gr ? 'af' : 'gelijk', nu: nu, toen: toen, dz: dz, gr: gr, van: g - DAGEN, tot: g};
   }
-  return {DAGEN: DAGEN, GRENS: GRENS, bereken: bereken};
+  return {DAGEN: DAGEN, GRENS: GRENS, PCT: PCT, grens: grens, bereken: bereken};
 })();
 if (typeof module !== 'undefined') module.exports = KSTATUS;
 function vjInvoer(s){   /* laatste maanden van het vorige jaar (server): enkel voor de belasting per dag */
@@ -3409,6 +3411,7 @@ function e3Home(){
     T.push(KKYKC.sub.tegelVrij("#opmerkingen", "Opmerkingen", nOpm + " (14 d)"));
     /* 23/12/2026: Te controleren en Schema-evaluatie enkel nog in het blok Te doen (stonden er dubbel) */
     T.push(KKYKC.sub.tegelVrij("#wed", "Wedstrijden", ""));
+    T.push("<a class='kkykc-tegel' href='kracht.html' data-h5ckr='1'><b>🏋 Kracht</b><span>1RM, gewichtenlijst, progressie, kracht per soort</span></a>");   /* H5c (24/12/2026): progressie kerntests, trek/duw, volume-load */
     T.push(KKYKC.sub.tegelVrij("#uitleg", "Berekening", "hoe de cijfers berekend worden"));
     T.push("<button type='button' class='kkykc-tegel' data-g1xlsx='1'><b>Excel met tabellen</b><span>alle tabellen downloaden (.xlsx)</span></button>");   /* G1: was een knop in de banner */
     T.push("<a class='kkykc-tegel' href='instellingen.html' data-h3inst='1'><b>Basisinstellingen</b><span>" + (nTg ? nTg + (nTg === 1 ? " open aanvraag" : " open aanvragen") + " · " : "") + "toegang, leden, doelen, drempels</span></a>");   /* H3: Toegangsbeheer en Groepen en leden verhuisd */

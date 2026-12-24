@@ -108,6 +108,8 @@ a.mt-invul-det{margin-top:10px;width:100%;justify-content:center;box-sizing:bord
 .kr-img{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.kr-img img{max-width:100%;max-height:220px;border-radius:8px;background:var(--grijs);min-width:60px;min-height:60px}
 .kr-v{margin:6px 0}.kr-v b{display:block;font-size:13px;color:var(--or)}.kr-geenvid{margin:4px 0}
 .kr-knoppen{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}.kr-beg{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--ln);background:transparent;color:inherit;font:inherit;cursor:pointer}.kr-beg[aria-pressed=true]{border-color:var(--or);color:var(--or);font-weight:bold}
+.kr-logt{table-layout:fixed;max-width:420px}.kr-logt input{width:100%;max-width:80px;min-height:40px;font:inherit;padding:0 6px;border-radius:8px;border:1px solid var(--ln);background:transparent;color:inherit}.kr-logt td{vertical-align:middle}.kr-logt tr.kr-logn td{padding-top:8px;border-top:1px solid var(--ln)}.kr-logt tr[data-oef] td{border-top:0;font-size:13px}
+.kr-spark{color:var(--or);vertical-align:middle}.kr-vl{display:grid;gap:4px;max-width:420px}.kr-vlr{display:grid;grid-template-columns:44px 1fr 90px;gap:8px;align-items:center;font-size:13px}.kr-vlb{height:10px;border-radius:5px;background:var(--grijs);overflow:hidden}.kr-vlb i{display:block;height:100%;background:var(--or)}
 .kr-form{display:grid;gap:8px;max-width:420px}.kr-form label{display:grid;gap:3px;font-size:14px}.kr-form input,.kr-form select{min-height:40px;font:inherit;padding:0 8px;border-radius:8px;border:1px solid var(--ln);background:transparent;color:inherit}
 /* V1 + V4 (23/12/2026) */
 .mt-kaart[data-blok=invullen]{border-left:4px solid var(--warn)}
@@ -480,6 +482,8 @@ function lijst(){
   if (!n) h += '<p class="mu">Er staat nog niets gepland voor jouw groep.</p>';
   return h;
 }
+/* B9 (24/12/2026): tijd altijd als u:mm ('40' → 0:40, '1:10' blijft), onleesbaar = zoals ingevuld, leeg = – */
+function tijdUm(t){ if (t == null || String(t).trim() === '') return '–'; var m = minuten(t); if (m == null || !isFinite(m)) return String(t); m = Math.round(m); return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
 function kiesWeergave(w){ WEERGAVE = w; try { localStorage.setItem('kkykc-mt-weergave', w); } catch (e) {} teken(); }
 /* E1 (30/11/2026): de pagina = HOME (4 blokken) + subpagina's (bron_b1/mijn_e1.js). De vroegere blokken staan ongewijzigd op hun subpagina. */
 function blokPlanning(){
@@ -492,7 +496,7 @@ function blokLaatste(){
   if (!D.laatste.length) return h + '<p class="mu">Nog niets ingevuld.</p>' + mtInvulKnop();
   return h + '<div class="scroll"><table><thead><tr><th>Datum</th><th>Soort</th><th>km</th><th>Tijd</th><th>Gevoel</th><th>RPE</th></tr></thead><tbody>' +
     D.laatste.map(function(t){ return '<tr><td>' + esc(datum(t.d)) + (t.dd ? ' ' + esc(t.dd) : '') + '</td><td>' + esc(t.soort) + (t.nota ? '<div class="mu">' + esc(t.nota) + '</div>' : '') +
-      '</td><td>' + esc(t.afstand) + '</td><td>' + esc(t.tijd) + '</td><td>' + esc(t.gevoel) + '</td><td>' + esc(t.rpe) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      '</td><td>' + (t.afstand ? esc(t.afstand) : '–') + '</td><td>' + esc(tijdUm(t.tijd)) + '</td><td>' + (t.gevoel ? esc(t.gevoel) : '–') + '</td><td>' + (t.rpe ? esc(t.rpe) : '–') + '</td></tr>'; }).join('') + '</tbody></table></div>';
 }
 function teken(){
   document.getElementById('wie').textContent = D.naam + ' · groep ' + D.groep + ' · ' + D.jaar;
@@ -670,21 +674,23 @@ var KFLEX = (function () {
 })();
 if (typeof module !== 'undefined') module.exports = KFLEX;
 /* ---------- trainingsstatus (23/12/2026): enkel op basis van het verleden – gedeeld door Mijn trainingen en het dashboard ----------
-   status = fitheid (CTL) gisteren − fitheid 28 dagen eerder: > +2 opbouw, < −2 afbouw, anders onderhoud. De planning telt niet mee
+   status = fitheid (CTL) gisteren − fitheid 28 dagen eerder: > +grens opbouw, < −grens afbouw, anders onderhoud.
+   24/12/2026 (beslissing hoofdtrainer): grens = 5 % van de fitheid 28 dagen eerder, minstens 2 punten (vroeger altijd 2: bij fitheid 60 = 3 %, bijna nooit onderhoud). De planning telt niet mee
    (vroeger: verwachte fitheid over max. 6 weken = plan × eigen uitvoering). 28 dagen = zelfde weekdag, dus het weekritme stoort niet.
    kort = de eerste invoer is nog geen 28 dagen oud · leeg = in minstens 2 van de laatste 4 weken niets ingevuld (niet getraind of niet ingevuld: niet te weten). */
 var KSTATUS = (function(){
-  var DAGEN = 28, GRENS = 2, MAX_LEEG = 2;
+  var DAGEN = 28, GRENS = 2, PCT = 0.05, MAX_LEEG = 2;
+  function grens(toen){ return Math.max(GRENS, PCT * Math.abs(Number(toen) || 0)); }
   /* ctlOp(n) = fitheid op dag n (of null) · dagen = dagnummers met een invoer · vand = dagnummer van vandaag */
   function bereken(ctlOp, dagen, vand){
     var g = vand - 1, nu = ctlOp(g), toen = ctlOp(g - DAGEN), eerste = dagen.length ? Math.min.apply(null, dagen) : null, leeg = 0;
     if (eerste == null || eerste > g - DAGEN || nu == null || toen == null) return {st: 'kort'};
     for (var b = 0; b < 4; b++){ var tot = g - 7 * b; if (!dagen.some(function(n){ return n <= tot && n > tot - 7; })) leeg++; }
     if (leeg >= MAX_LEEG) return {st: 'leeg', leeg: leeg};
-    var dz = nu - toen;
-    return {st: dz > GRENS ? 'op' : dz < -GRENS ? 'af' : 'gelijk', nu: nu, toen: toen, dz: dz, van: g - DAGEN, tot: g};
+    var dz = nu - toen, gr = grens(toen);
+    return {st: dz > gr ? 'op' : dz < -gr ? 'af' : 'gelijk', nu: nu, toen: toen, dz: dz, gr: gr, van: g - DAGEN, tot: g};
   }
-  return {DAGEN: DAGEN, GRENS: GRENS, bereken: bereken};
+  return {DAGEN: DAGEN, GRENS: GRENS, PCT: PCT, grens: grens, bereken: bereken};
 })();
 if (typeof module !== 'undefined') module.exports = KSTATUS;
 /* 23/12/2026: verschil = verschil van de getoonde (afgeronde) getallen, anders '8 − 4 = +3,6' */
@@ -824,9 +830,9 @@ function blokStatus(J){
   h += '<details class="ex"><summary>Wat betekent dit?</summary><ul>' +
     '<li>Je status kijkt enkel naar wat je zelf deed en invulde, niet naar de planning.</li>' +
     '<li><b style="display:inline">Fitheid</b> is je gemiddelde trainingsbelasting van de laatste 6 weken. Ze stijgt als je regelmatig traint en daalt als je minder traint.</li>' +
-    '<li><b style="display:inline">Opbouw</b>: je fitheid steeg in 4 weken meer dan 2 punten. Zo word je op termijn sterker en sneller.</li>' +
-    '<li><b style="display:inline">Onderhoud</b>: je fitheid bleef ongeveer gelijk (binnen 2 punten). Je verliest niets, maar je lichaam krijgt ook geen extra prikkel om beter te worden.</li>' +
-    '<li><b style="display:inline">Afbouw</b>: je fitheid daalde meer dan 2 punten. Duurt het lang en was het niet de bedoeling, bespreek het dan met je trainer.</li>' +
+    '<li><b style="display:inline">Opbouw</b>: je fitheid steeg in 4 weken meer dan 5 % (minstens 2 punten). Zo word je op termijn sterker en sneller.</li>' +
+    '<li><b style="display:inline">Onderhoud</b>: je fitheid bleef ongeveer gelijk (binnen 5 %, minstens 2 punten). Je verliest niets, maar je lichaam krijgt ook geen extra prikkel om beter te worden.</li>' +
+    '<li><b style="display:inline">Afbouw</b>: je fitheid daalde meer dan 5 % (minstens 2 punten). Duurt het lang en was het niet de bedoeling, bespreek het dan met je trainer.</li>' +
     '<li>Vul altijd je RPE en duur in. Ontbreken ze, dan wordt de belasting van die training geschat (uit het plan of een typische waarde).</li></ul></details>';
   return h + blokVooruit(J);
 }
@@ -1117,6 +1123,7 @@ function mtSub(r){
     compliance: 'Nog geen geplande trainingen tot vandaag.', testen: 'Nog geen testtijden. Een test staat in de kalender van je groep.', wedstrijden: 'Nog geen wedstrijden dit seizoen.' }[r] || 'Nog niets te tonen.') + '</p>';
   return h + b + mtVoet();
 }
+/* ---------- H5c (24/12/2026): + logboek per oefening en progressie (onderaan) ----------
 /* ---------- H5b (23/12/2026, enkel de app): krachtsessie met uitleg voor beginners, foto's/video's en persoonlijk gewicht + subpagina Mijn kracht ----------
    Gegevens van de server (mijnData): p.kr (uittreksel: regels, x = voorschrift per regel, oef = namen/techniekpunten/stap), D.krb (uitleg uit de bibliotheek
    van het trainersportaal: u, b = zo begin je, f = fouten, l = lichter, yt, url, m = ids afbeeldingen), D.kr1 (eigen 1RM-waarden + jeugdregels).
@@ -1182,7 +1189,7 @@ function mtKrBlok(p, open){
     var tp = (k.oef || []).filter(function(o){ return o.tp; }).map(function(o){ return '<li><b style="display:inline">' + esc(o.naam) + '</b>: ' + esc(o.tp) + (o.alt ? ' <span class="mu">(jeugd/alternatief: ' + esc(o.alt) + ')</span>' : '') + '</li>'; }).join('');
     if (tp) h += '<details><summary class="mu">Techniekpunten</summary><ul>' + tp + '</ul></details>';
   }
-  return h + '</details>';
+  return h + mtKrLogBlok(p, x, oef, open) + '</details>';
 }
 function mtKrInfo(b){
   var tr = b.closest('tr'), k = tr && tr.nextElementSibling; if (!k || !k.classList.contains('kr-kaart')) return;
@@ -1201,7 +1208,7 @@ function mtKrMedia(scope){
 /* ---- subpagina Mijn kracht: eigen 1RM-waarden + submaximale test (Epley) volgens de jeugdregels ---- */
 var MT_KR_MELD = '';
 function mtKrEpley(g, h){ g = Number(String(g).replace(',', '.')); h = Number(h); if (!(g > 0) || g > 400 || Math.round(h) !== h || h < 2 || h > 10) return null; return Math.round(g * (1 + h / 30) * 10) / 10; }
-function mtKrBron(x){ return x.b === 't' ? 'getest' : x.b === 'tr' ? 'door je trainer' : 'geschat (' + mtKrKg(x.g) + ' kg × ' + x.h + ')'; }
+function mtKrBron(x){ return x.b === 't' ? 'getest' : x.b === 'tr' ? 'door je trainer' : 'geschat (' + mtKrKg(x.g) + ' kg × ' + x.h + (x.l ? ', uit je logboek' : '') + ')'; }
 function mtKrachtPagina(){
   var k = D.kr1; if (!k) return '<p class="mu">Nog niet beschikbaar. Vernieuw de app later opnieuw.</p>';
   var mag = !k.jeugd || k.rm, h = MT_KR_MELD ? '<div class="mt-gem-meld" role="status">' + MT_KR_MELD + '</div>' : '';
@@ -1215,6 +1222,7 @@ function mtKrachtPagina(){
       (x.b === 's' && !x.bev ? ' <button type="button" class="mt-gemist" onclick="mtKrWeg(\'' + esc(o.id) + '\', \'' + esc(x.d) + '\', this)">Wissen</button>' : '') + '</td></tr>'; }).join('');
   h += mtKaart('krwaarden', 'Mijn 1RM-waarden', rijen ? '<div class="scroll"><table class="kr-t"><thead><tr><th>Oefening</th><th>1RM</th><th>Datum</th><th>Bron</th></tr></thead><tbody>' + rijen + '</tbody></table></div>'
     : '<p class="mu">' + (mag ? 'Nog geen waarden. Doe een submaximale test en vul ze hieronder in.' : 'Geen waarden: voor jou rekent de club met RIR.') + '</p>');
+  h += mtKrProgressie();   /* H5c */
   if (mag && (k.oef || []).length) h += mtKaart('krtest', 'Submaximale test invullen',
     '<form class="kr-form" onsubmit="return mtKrTest(this)"><label>Oefening <select name="oef">' + k.oef.map(function(o){ return '<option value="' + esc(o.id) + '">' + esc(o.n) + (o.kern ? ' (kerntest)' : '') + '</option>'; }).join('') + '</select></label>' +
     '<label>Gewicht (kg) <input name="g" inputmode="decimal" autocomplete="off" required oninput="mtKrVoorbeeld(this.form)"></label>' +
@@ -1234,6 +1242,78 @@ function mtKrTest(f){
 function mtKrWeg(oef, d, b){ b.disabled = true;
   KKYKC.api('mijnKrachtWeg', [oef, d]).then(function(r){ MT_KR_MELD = 'Gewist.'; mtKrNa(r); }, function(e){ b.disabled = false; MT_KR_MELD = esc((e && e.message) || 'Dat lukte niet.'); if (location.hash === '#kracht') mtToon('kracht'); }); }
 function mtKrTegel(){ var k = D.kr1; if (!k) return 'uitleg en 1RM'; var n = Object.keys(k.o || {}).length; return n ? n + (n === 1 ? ' 1RM-waarde' : ' 1RM-waarden') : (k.jeugd && !k.rm ? 'werken met RIR' : 'nog geen 1RM'); }
+
+/* ---- H5c (24/12/2026): logboek per oefening (optioneel) – gewicht × herhalingen × sets + RIR van je zwaarste set; enkel vandaag en de voorbije 21 dagen.
+   Server: mijnKrachtLog (eigen blad, eigen opslag van de app). Een set van 2–10 herhalingen met RIR 0–1 geeft een geschatte 1RM (niet bij de jeugdregels). ---- */
+var MT_KRL_MELD = {};
+function mtKrDag(d, n){ var t = new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5); return t.toISOString().slice(0, 10); }
+function mtKrLogMag(p){ return !!(p && p.d && D.vandaag && p.d <= D.vandaag && p.d >= mtKrDag(D.vandaag, -21) && p.s !== 'n'); }
+function mtKrLogBlok(p, x, oef, open){
+  if (!open || !x || !mtKrLogMag(p)) return '';
+  var sl = p.d + '|' + (p.dd || ''), log = ((D.kr1 || {}).log || {})[sl] || null, gezien = {}, rijen = [];
+  x.forEach(function(xi){ if (!xi || gezien[xi.oef]) return; gezien[xi.oef] = 1; rijen.push(xi); });
+  var vorige = function(id){ return (log || []).filter(function(r){ return r[0] === id; })[0] || null; };
+  var kgNodig = function(xi){ var o = oef[xi.oef] || {}; return !!o.stap || (xi.int && (xi.int.soort === '%1RM' || xi.int.soort === 'kg')); };
+  var hGetal = function(t){ var m = /^\s*(\d{1,3})/.exec(String(t || '')); return m ? m[1] : ''; };
+  var tr = rijen.map(function(xi, i){ var o = oef[xi.oef] || {}, v = vorige(xi.oef), kn = kgNodig(xi);
+    return '<tr class="kr-logn"><td colspan="4"><b>' + esc(o.naam || xi.oef) + '</b></td></tr><tr data-oef="' + esc(xi.oef) + '">' +
+      '<td>' + (kn ? '<input aria-label="kg ' + esc(o.naam || xi.oef) + '" name="kg" inputmode="decimal" value="' + (v && v[1] ? esc(String(v[1]).replace('.', ',')) : '') + '">' : '<span class="mu">eigen gewicht</span><input type="hidden" name="kg" value="0">') + '</td>' +
+      '<td><input aria-label="herhalingen" name="h" type="number" min="1" max="100" placeholder="' + esc(hGetal(xi.h)) + '" value="' + (v ? esc(String(v[2])) : '') + '"></td>' +
+      '<td><input aria-label="sets" name="s" type="number" min="1" max="10" placeholder="' + esc(String(xi.s || '')) + '" value="' + (v ? esc(String(v[3])) : '') + '"></td>' +
+      '<td><input aria-label="RIR" name="rir" type="number" min="0" max="10" value="' + (v && v[4] != null ? esc(String(v[4])) : '') + '"></td></tr>'; }).join('');
+  var meld = MT_KRL_MELD[sl] ? '<div class="mt-gem-meld" role="status">' + MT_KRL_MELD[sl] + '</div>' : '';
+  return '<details class="ex kr-log"' + (meld ? ' open' : '') + '><summary>📝 Mijn gewichten invullen <span class="mu">(optioneel)</span>' + (log ? ' <span class="pil p-ok">ingevuld</span>' : '') + '</summary>' + meld +
+    '<p class="mu">Per oefening je zwaarste set: gewicht, herhalingen, aantal sets en RIR (hoeveel herhalingen je nog had gekund). Enkel oefeningen met herhalingen worden bewaard; sets leeg = zoals gepland. Zo zie je je vooruitgang in Mijn kracht.</p>' +
+    '<form onsubmit="return mtKrLogBewaar(this)" data-d="' + esc(p.d) + '" data-dd="' + esc(p.dd || '') + '"><table class="kr-t kr-logt"><thead><tr><th>kg</th><th>Herh.</th><th>Sets</th><th>RIR</th></tr></thead><tbody>' + tr + '</tbody></table>' +
+    '<div class="kr-knoppen"><button class="knop" type="submit">Bewaren</button>' + (log ? ' <button type="button" class="mt-gemist" onclick="mtKrLogWis(this.form)">Wissen</button>' : '') + '</div></form></details>';
+}
+function mtKrLogRijen(f){
+  var uit = [];
+  [].slice.call(f.querySelectorAll('tr[data-oef]')).forEach(function(tr){
+    var g = function(n){ var i = tr.querySelector('[name=' + n + ']'); return i ? String(i.value).trim() : ''; };
+    if (!g('h')) return;
+    var sp = tr.querySelector('[name=s]'), sv = g('s') || (sp && sp.getAttribute('placeholder')) || '1';   /* sets leeg = zoals gepland */
+    uit.push({ oef: tr.getAttribute('data-oef'), kg: g('kg').replace(',', '.'), h: g('h'), s: sv, rir: g('rir') });
+  });
+  return uit;
+}
+function mtKrLogStuur(f, rijen){
+  var sl = f.getAttribute('data-d') + '|' + f.getAttribute('data-dd'), b = f.querySelector('button[type=submit]'); if (b) b.disabled = true;
+  KKYKC.api('mijnKrachtLog', [f.getAttribute('data-d'), f.getAttribute('data-dd'), rijen]).then(function(r){
+    var d = r.data || {}, log = d.log; D.kr1 = d; if (log) D.kr1.log = log;
+    var vl = rijen.reduce(function(a, x){ return a + (Number(x.kg) || 0) * (Number(x.h) || 0) * (Number(x.s) || 0); }, 0);
+    var nieuw = (d.nieuw || []).map(function(id){ var x = (d.o || {})[id], o = (d.oef || []).filter(function(y){ return y.id === id; })[0]; return x ? esc(o ? o.n : id) + ' ≈ ' + mtKrKg(x.kg) + ' kg' : ''; }).filter(Boolean);
+    MT_KRL_MELD[sl] = rijen.length ? 'Bewaard.' + (vl ? ' Volume-load ' + mtKrKg(Math.round(vl)) + ' kg.' : '') + (nieuw.length ? ' Nieuwe geschatte 1RM: ' + nieuw.join(', ') + ' (je trainer bevestigt ze).' : '') : 'Gewist.';
+    try { KKYKC.vergeet('mijnData'); } catch (e) {}
+    mtKrLogHerteken(f);
+  }, function(e){ if (b) b.disabled = false; MT_KRL_MELD[sl] = esc((e && e.message) || 'Dat lukte niet.'); mtKrLogHerteken(f); });
+  return false;
+}
+function mtKrLogHerteken(f){ var det = f.closest('.kr-log'), p = (D.plan || []).filter(function(q){ return q.d === f.getAttribute('data-d') && (q.dd || '') === f.getAttribute('data-dd') && q.kr; })[0];
+  if (!det || !p) return; var oef = {}; (p.kr.oef || []).forEach(function(o){ oef[o.id] = o; });
+  var t = document.createElement('div'); t.innerHTML = mtKrLogBlok(p, p.kr.x, oef, true); var n = t.firstElementChild; if (n){ n.open = true; det.replaceWith(n); } }
+function mtKrLogBewaar(f){ var r = mtKrLogRijen(f); if (!r.length){ MT_KRL_MELD[f.getAttribute('data-d') + '|' + f.getAttribute('data-dd')] = 'Vul minstens bij één oefening het aantal herhalingen in.'; mtKrLogHerteken(f); return false; } return mtKrLogStuur(f, r); }
+function mtKrLogWis(f){ return mtKrLogStuur(f, []); }
+
+/* ---- H5c: progressie in Mijn kracht – kerntests (historiek), trek/duw-verhouding, volume-load per week ---- */
+function mtKrSpark(l){
+  if (!l || l.length < 2) return '';
+  var w = 120, hg = 28, kg = l.map(function(x){ return x[1]; }), mn = Math.min.apply(null, kg), mx = Math.max.apply(null, kg), sp = (mx - mn) || 1;
+  var pt = kg.map(function(v, i){ return (i * w / (kg.length - 1)).toFixed(1) + ',' + (hg - 3 - (v - mn) / sp * (hg - 6)).toFixed(1); }).join(' ');
+  return '<svg class="kr-spark" viewBox="0 0 ' + w + ' ' + hg + '" width="' + w + '" height="' + hg + '" role="img" aria-label="verloop van ' + mtKrKg(kg[0]) + ' naar ' + mtKrKg(kg[kg.length - 1]) + ' kg"><polyline points="' + pt + '" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+}
+function mtKrProgressie(){
+  var k = D.kr1 || {}, h = '', hist = k.hist || {}, oefN = {}; (k.oef || []).forEach(function(o){ oefN[o.id] = o.n; });
+  var rij = Object.keys(hist).map(function(id){ var l = hist[id], a = l[0], z = l[l.length - 1], d = Math.round((z[1] - a[1]) * 10) / 10;
+    return '<tr><td><b>' + esc(oefN[id] || id) + '</b></td><td>' + mtKrSpark(l) + '</td><td><b>' + mtKrKg(z[1]) + ' kg</b>' + (l.length > 1 ? ' <span class="mu">(' + (d >= 0 ? '+' : '') + mtKrKg(d) + ' sinds ' + esc(dmy(a[0])) + ')</span>' : '') + '</td></tr>'; }).join('');
+  if (rij) h += '<div class="scroll"><table class="kr-t"><thead><tr><th>Kerntest</th><th>Verloop</th><th>Laatste</th></tr></thead><tbody>' + rij + '</tbody></table></div>';
+  if (k.ratio != null) h += '<p><b>Trek/duw-verhouding: ' + k.ratio + ' %</b> <span class="mu">(liggend roeien ÷ bankdrukken). Kajakkers trekken meer dan ze duwen: streef naar meer dan 100 %.</span></p>';
+  var w = k.vlw || [], mx = Math.max.apply(null, w.map(function(x){ return x.vl; }).concat([1]));
+  if (w.some(function(x){ return x.n; })) h += '<p class="mu">Volume-load per week (sets × herhalingen × kg, uit je ingevulde gewichten):</p><div class="kr-vl">' + w.map(function(x){
+    return '<div class="kr-vlr"><span class="mu">' + esc(dmy(x.w).slice(0, 5)) + '</span><span class="kr-vlb"><i style="width:' + Math.round(x.vl / mx * 100) + '%"></i></span><span>' + (x.vl ? mtKrKg(x.vl) + ' kg' : (x.n ? 'eigen gewicht' : '–')) + '</span></div>'; }).join('') + '</div>';
+  if (!h) h = '<p class="mu">Nog geen gegevens. Vul na een krachttraining je gewichten in (open de training → 📝 Mijn gewichten invullen), of doe een submaximale test.</p>';
+  return mtKaart('krprog', 'Mijn progressie', h);
+}
 
 /* ---------- laden: v8 (11/11/2026) eerst de laatst geladen gegevens, dan de nieuwe op de achtergrond ----------
    De ophaling langs de backend duurt enkele seconden. Daarom: bewaarde gegevens (per account, deze browser) meteen tonen,

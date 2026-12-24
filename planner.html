@@ -450,7 +450,7 @@ var RK = (function () {
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RK;
 
-/* ===================== KKYKC – krachtmodule (kracht.js) – H5a 21/12/2026 · H5b 23/12/2026 (uittreksel + x/stap/altn, epley, gewicht) =====================
+/* ===================== KKYKC – krachtmodule (kracht.js) – H5a 21/12/2026 · H5b 23/12/2026 (uittreksel + x/stap/altn, epley, gewicht) · H5c 24/12/2026 (zaal: gewone krachtsessie voor de generator) =====================
    Eén implementatie voor de server (KrachtKern.gs in de API, via bouw_planner.py), de planner-pagina en de node-tests.
    Plan: plan-app-H5-kracht-2026-12-05.md (§2 datamodel, §5 periodisering, §7 startbibliotheek) + beslissingen 21/12 (E1–E4, K2, fitness-voorstel).
    kracht_json (kolom in tab Sessies van Planning KKYKC, geen persoonsgegevens):
@@ -618,7 +618,7 @@ var KR = (function () {
       oef: Object.keys(gebruikt).map(function (id) { var o = oef[id] || {}, s = num(o.stap_kg); var r = { id: id, naam: str(o.naam || id), tp: str(o.techniekpunten), alt: str(o.jeugd_alt) };
         if (s) r.stap = s; if (r.alt && oef[r.alt]) r.altn = str(oef[r.alt].naam || r.alt); return r; }),
       /* H5b (23/12): per regel de oefening en het voorschrift → persoonlijk gewicht en uitleg in Mijn trainingen (geen persoonsgegevens) */
-      x: kj.oefeningen.map(function (x) { var r = { oef: x.oef }; if (x.int) r.int = { soort: x.int.soort, waarde: x.int.waarde }; if (x.rir) r.rir = x.rir; return r; }) };
+      x: kj.oefeningen.map(function (x) { var r = { oef: x.oef }; if (x.int) r.int = { soort: x.int.soort, waarde: x.int.waarde }; if (x.rir) r.rir = x.rir; r.s = x.sets; if (x.herh) r.h = x.herh; return r; }) };   /* H5c: + s/h voor het logboek per oefening */
   }
   /* ---------- H5b (23/12/2026): persoonlijke waarden – Epley (plan §3) en persoonlijk gewicht (stap_kg) ---------- */
   var EPLEY_MIN = 2, EPLEY_MAX = 10, JEUGD_MAX_PCT = 85;
@@ -676,6 +676,17 @@ var KR = (function () {
       opwarming: "10' fietsen of roeien + schouders (armcirkels, YTW); oplopende opwarmingssets voor de eerste oefening", oefeningen: lijst };
   }
 
+  /* H5c (24/12): gewone krachtsessie in de club ('Kracht zaal', niet vrijwillig) – zelfde opbouw als het fitness-voorstel (soort volgens de fase,
+     groep B lichter, nooit maximale kracht voor B/C), maar verplicht en met de duur van het sjabloon. Korter dan 45': zonder RDL en landmine. */
+  function zaal(fase, groep, modTab, min) {
+    var f = fitness(fase, groep, modTab), d = num(min);
+    delete f.vrijwillig;
+    if (d !== null && d >= 20 && d <= 240) f.duur_min = Math.round(d);
+    if (f.duur_min < 45) f.oefeningen = f.oefeningen.filter(function (x) { return x.oef !== 'rdl' && x.oef !== 'kb-rdl' && x.oef !== 'landmine'; });
+    f.opwarming = "10' lopen of fietsen + schouders (armcirkels, YTW, externe rotatie); oplopende opwarmingssets voor de eerste oefening";
+    return f;
+  }
+
   /* ---------- regels K1 en K2 ----------
      sessies: [{ groep, datum, dagdeel, doel, kj (object|null), lt, lm, vrij }] van één week (zonder opwarming).
      K1 (Schumann 2022): explosieve kracht/snelkracht op dezelfde dag NA (of zonder volgorde naast) een intensieve watersessie → "kracht eerst of op een andere dag".
@@ -718,7 +729,7 @@ var KR = (function () {
 
   return { VERSIE: VERSIE, SOORTEN: SOORTEN, VORMEN: VORMEN, INT: INT, MOD_KOL: MOD_KOL, MOD_STD: MOD_STD, OEF_KOL: OEF_KOL, OEF_STD: OEF_STD,
     modaliteiten: modaliteiten, oefeningen: oefeningen, soortVanFase: soortVanFase, normaliseer: normaliseer, waarschuwingen: waarschuwingen, rpe: rpe, lees: lees,
-    kop: kop, tekst: tekst, regels: regels, uittreksel: uittreksel, ergo: ergo, fitness: fitness, k1: k1, k2: k2, krachtTelling: krachtTelling,
+    kop: kop, tekst: tekst, regels: regels, uittreksel: uittreksel, ergo: ergo, fitness: fitness, zaal: zaal, k1: k1, k2: k2, krachtTelling: krachtTelling,
     bibId: bibId, epley: epley, gewicht: gewicht, EPLEY_MIN: EPLEY_MIN, EPLEY_MAX: EPLEY_MAX, JEUGD_MAX_PCT: JEUGD_MAX_PCT };
 })();
 
