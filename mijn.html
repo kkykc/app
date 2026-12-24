@@ -102,6 +102,13 @@ details.ex{border-color:var(--ln)}
 i.zb{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;vertical-align:0}
 .kr-t{border-collapse:collapse;margin:6px 0;width:100%}.kr-t td{padding:3px 6px 3px 0;border-top:1px solid var(--ln);vertical-align:top;font-size:14px}.kr-t tr:first-child td{border-top:0}
 a.mt-invul-det{margin-top:10px;width:100%;justify-content:center;box-sizing:border-box}
+/* H5b (23/12/2026): uitleg per oefening, persoonlijk gewicht, Mijn kracht */
+.kr-t th{text-align:left;font-size:13px;padding:3px 6px 3px 0}.kr-ic{width:44px;text-align:right}.kr-i{width:40px;height:40px;border-radius:50%;border:1px solid var(--ln);background:transparent;color:var(--or);font-size:20px;cursor:pointer}
+.kr-i[aria-expanded=true]{background:var(--or);color:#fff;border-color:var(--or)}.kr-gew{font-size:13px;margin-top:2px}.kr-kaart>td{padding:4px 0 10px!important;border-top:0!important}
+.kr-img{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.kr-img img{max-width:100%;max-height:220px;border-radius:8px;background:var(--grijs);min-width:60px;min-height:60px}
+.kr-v{margin:6px 0}.kr-v b{display:block;font-size:13px;color:var(--or)}.kr-geenvid{margin:4px 0}
+.kr-knoppen{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}.kr-beg{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--ln);background:transparent;color:inherit;font:inherit;cursor:pointer}.kr-beg[aria-pressed=true]{border-color:var(--or);color:var(--or);font-weight:bold}
+.kr-form{display:grid;gap:8px;max-width:420px}.kr-form label{display:grid;gap:3px;font-size:14px}.kr-form input,.kr-form select{min-height:40px;font:inherit;padding:0 8px;border-radius:8px;border:1px solid var(--ln);background:transparent;color:inherit}
 /* V1 + V4 (23/12/2026) */
 .mt-kaart[data-blok=invullen]{border-left:4px solid var(--warn)}
 .mt-invul-l{list-style:none;margin:0;padding:0}.mt-invul-l li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--ln)}
@@ -456,6 +463,7 @@ function zoneBalk(p){
 }
 /* 23/12: krachtsessie (oefeningen, sets/herhalingen, techniekpunten) zoals de film en het trainersportaal – plan-object p.kr van de server */
 function krBlok(p, open){
+  if (typeof mtKrBlok === 'function') return mtKrBlok(p, open);   /* H5b: uitleg per oefening + persoonlijk gewicht (bron_b1/mijn_kr.js) */
   var k = p.kr; if (!k) return '';
   var tp = (k.oef || []).filter(function(o){ return o.tp; }).map(function(o){ return '<li><b style="display:inline">' + esc(o.naam) + '</b>: ' + esc(o.tp) + (o.alt ? ' <span class="mu">(jeugd/alternatief: ' + esc(o.alt) + ')</span>' : '') + '</li>'; }).join('');
   return '<details class="ex"' + (open ? ' open' : '') + '><summary>🏋 ' + esc(k.kop) + '</summary>' + (k.opwarming ? '<div class="mu">Opwarming: ' + esc(k.opwarming) + '</div>' : '') +
@@ -959,9 +967,9 @@ function tlBlok(p){
    ISO-week (ma–zo, zoals de weektabel) · Laatste 2 km-test. Al de rest via tegels → subpagina (KKYKC.sub in api.js: hash #route, knop
    "← Mijn trainingen", balk, browser/gsm-terug, Esc). De blokken op de subpagina's zijn de bestaande blokken (ongewijzigde berekening).
    Enkel weergave: geen nieuwe gegevens of aanroepen. */
-var MT_ROUTES = { kalender: 'Kalender', laatste: 'Mijn laatste trainingen', vorm: 'Mijn vorm en status', compliance: 'Mijn compliance', testen: 'Mijn testen', wedstrijden: 'Mijn wedstrijden' };
+var MT_ROUTES = { kalender: 'Kalender', laatste: 'Mijn laatste trainingen', vorm: 'Mijn vorm en status', compliance: 'Mijn compliance', testen: 'Mijn testen', kracht: 'Mijn kracht', wedstrijden: 'Mijn wedstrijden' };   /* H5b: + kracht */
 var MT_J = null;
-var MT_ICONEN = { kalender: '📅', laatste: '📝', vorm: '📈', compliance: '✅', testen: '⏱️', wedstrijden: '🏆' };   /* V3 (23/12) */
+var MT_ICONEN = { kalender: '📅', laatste: '📝', vorm: '📈', compliance: '✅', testen: '⏱️', kracht: '🏋', wedstrijden: '🏆' };   /* V3 (23/12) */
 function mtE1Teken(){
   try { MT_J = jaarBeeld(); } catch (e) { MT_J = null; }   /* B7: zonder jaarplanning (groep C, oude API) de vroegere blokken */
   if (!window.KKYKC || !KKYKC.sub){ document.getElementById('inhoud').innerHTML = mtHome(); return; }
@@ -1083,6 +1091,7 @@ function mtTegelKern(){
   var t = (D.prest || {}).testen || []; k.testen = t.length ? t.length + (t.length === 1 ? ' test' : ' testen') : 'nog geen';
   var W = (D.prest || {}).wed, s = wedSeizoenen()[0], nw = 0;
   if (W && s){ var g = {}; W.rij.concat(W.jeugd).forEach(function(x){ if (W.wed[x.w] && W.wed[x.w].s === s) g[x.w] = 1; }); nw = Object.keys(g).length; }
+  k.kracht = typeof mtKrTegel === 'function' ? mtKrTegel() : '';   /* H5b */
   k.wedstrijden = nw ? nw + (nw === 1 ? ' wedstrijd' : ' wedstrijden') + ' (' + s + ')' : 'nog geen';
   if (W && W.teksten && W.teksten.length) k.wedstrijden += ' · bericht';
   return k;
@@ -1102,11 +1111,129 @@ function mtSub(r){
   else if (r === 'vorm') b = J ? blokStatus(J) + blokPmc(J) : blokVorm();
   else if (r === 'compliance') b = J ? mtZonderKop(blokCompliance(J)) : blokWeken();
   else if (r === 'testen') b = mtZonderKop(blokTesten());
+  else if (r === 'kracht') b = typeof mtKrachtPagina === 'function' ? mtKrachtPagina() : '';   /* H5b */
   else if (r === 'wedstrijden') b = blokBoodschap() + mtZonderKop(blokWedstrijden());
   if (!b.replace(/<[^>]*>/g, '').trim()) b = '<p class="mu">' + ({ vorm: 'Nog te weinig ingevulde trainingen om je vorm te berekenen. Vul je trainingen in (met RPE), dan verschijnt hier je grafiek.',
     compliance: 'Nog geen geplande trainingen tot vandaag.', testen: 'Nog geen testtijden. Een test staat in de kalender van je groep.', wedstrijden: 'Nog geen wedstrijden dit seizoen.' }[r] || 'Nog niets te tonen.') + '</p>';
   return h + b + mtVoet();
 }
+/* ---------- H5b (23/12/2026, enkel de app): krachtsessie met uitleg voor beginners, foto's/video's en persoonlijk gewicht + subpagina Mijn kracht ----------
+   Gegevens van de server (mijnData): p.kr (uittreksel: regels, x = voorschrift per regel, oef = namen/techniekpunten/stap), D.krb (uitleg uit de bibliotheek
+   van het trainersportaal: u, b = zo begin je, f = fouten, l = lichter, yt, url, m = ids afbeeldingen), D.kr1 (eigen 1RM-waarden + jeugdregels).
+   Afbeeldingen pas bij het openen van een uitlegkaart (getKrachtMedia), video pas na een tik (KKYKC.ytHtml in api.js). Geen backticks (bouw). */
+var MT_KR_MEDIA = {}, MT_KR_SL = 'kkykc-mt-krbeg';
+function mtKrKg(x){ return String(Math.round(x * 10) / 10).replace('.', ','); }
+/* beginnermodus: open bij krachtervaring < 1 jaar of onbekend; je eigen keuze (aan/uit) onthoudt dit toestel */
+function mtKrBeginner(){
+  try { var v = localStorage.getItem(MT_KR_SL); if (v === '1' || v === '0') return v === '1'; } catch (e) {}
+  var k = D.kr1; if (!k || !k.kv) return true;
+  var g = String(Number(String(D.vandaag).slice(0, 4)) - 1) + String(D.vandaag).slice(4, 7);
+  return k.kv > g;
+}
+function mtKrBeginnerZet(aan, knop){
+  try { localStorage.setItem(MT_KR_SL, aan ? '1' : '0'); } catch (e) {}
+  var box = knop && knop.closest ? knop.closest('.kr-box') : null;
+  if (box){ box.querySelectorAll('.kr-kaart').forEach(function(r){ r.hidden = !aan; });
+    box.querySelectorAll('.kr-i').forEach(function(b){ b.setAttribute('aria-expanded', aan ? 'true' : 'false'); });
+    knop.textContent = 'Uitleg voor beginners: ' + (aan ? 'aan' : 'uit'); knop.setAttribute('aria-pressed', aan ? 'true' : 'false');
+    knop.setAttribute('onclick', 'mtKrBeginnerZet(' + (!aan) + ', this)');
+    if (aan) mtKrMedia(box); }
+}
+/* persoonlijk gewicht (enkel bij %1RM): jeugdregels → RIR; anders %1RM × 1RM afgerond op stap_kg (jeugd mét toelating max 85 %) */
+function mtKrGewicht(x, o){
+  if (!x || !x.int || x.int.soort !== '%1RM') return '';
+  var k = D.kr1 || {}, r = (k.o || {})[x.oef], rir = x.rir || '2-3';
+  if ((k.jeugd && !k.rm) || !r || !(r.kg > 0)) return '<div class="kr-gew mu">Jouw gewicht: kies een gewicht waarbij je nog ' + esc(rir) + ' herhalingen over hebt' + (k.jeugd && !k.rm ? '' : ' (nog geen 1RM, zie Mijn kracht)') + '.</div>';
+  var pct = Number(x.int.waarde) || 0, jm = k.jmax || 85; if (k.jeugd && pct > jm) pct = jm;
+  var s = (o && o.stap) || 1, kg = Math.floor(pct / 100 * r.kg / s + 1e-9) * s;
+  return '<div class="kr-gew"><b>Jouw gewicht ≈ ' + mtKrKg(kg) + ' kg</b> <span class="mu">(' + pct + ' % van je 1RM ' + mtKrKg(r.kg) + ' kg' + (r.bev ? '' : ', geschat') + ')</span></div>';
+}
+function mtKrKaart(id, o){
+  var b = (D.krb || {})[id] || {}, h = '', naam = (o && o.naam) || id;
+  if (b.m && b.m.length) h += '<div class="kr-img">' + b.m.map(function(m){ return '<img data-krm="' + esc(m) + '" alt="' + esc(naam) + '"' + (MT_KR_MEDIA[m] ? ' src="' + MT_KR_MEDIA[m] + '"' : '') + '>'; }).join('') + '</div>';
+  if (b.yt && window.KKYKC && KKYKC.ytHtml) h += KKYKC.ytHtml(b.yt, naam);
+  else if (b.url) h += '<p><a href="' + esc(b.url) + '" target="_blank" rel="noopener">▶ Video bekijken (andere website)</a></p>';
+  else h += '<div class="mu kr-geenvid">Video volgt</div>';
+  var veld = function(t, v){ return v ? '<div class="kr-v"><b>' + t + '</b><div>' + esc(v) + '</div></div>' : ''; };
+  h += veld('Techniek', o && o.tp) + veld('Zo begin je', b.b) + veld('Veelgemaakte fouten', b.f);
+  var lichter = b.l || (o && o.altn ? 'Jeugd of beginner: ' + o.altn : '');
+  h += veld('Lichter', lichter);
+  if (!b.b && !b.f && !(o && o.tp)) h += '<div class="mu">Nog geen uitleg voor deze oefening. Vraag het aan je trainer.</div>';
+  return h;
+}
+/* vervangt de tabel van 23/12 (krBlok in mijn_pagina.html): per oefening ⓘ → uitlegkaart, en het persoonlijk gewicht */
+function mtKrBlok(p, open){
+  var k = p.kr; if (!k) return '';
+  var oef = {}; (k.oef || []).forEach(function(o){ oef[o.id] = o; });
+  var x = Array.isArray(k.x) && k.x.length === (k.regels || []).length ? k.x : null, beg = mtKrBeginner();
+  var rij = function(r, i){
+    var j = String(r).indexOf(': '), links = j > 0 ? r.slice(0, j) : r, rechts = j > 0 ? r.slice(j + 2) : '', xi = x ? x[i] : null, o = xi ? oef[xi.oef] : null;
+    var heeft = xi && ((D.krb || {})[xi.oef] || (o && o.tp));
+    return '<tr><td><b>' + esc(links) + '</b>' + (xi ? mtKrGewicht(xi, o) : '') + '</td><td>' + esc(rechts) + '</td><td class="kr-ic">' +
+      (heeft ? '<button type="button" class="kr-i" aria-expanded="' + (beg ? 'true' : 'false') + '" aria-label="Uitleg: ' + esc((o && o.naam) || links) + '" onclick="mtKrInfo(this)">ⓘ</button>' : '') + '</td></tr>' +
+      (heeft ? '<tr class="kr-kaart"' + (beg ? '' : ' hidden') + '><td colspan="3">' + mtKrKaart(xi.oef, o) + '</td></tr>' : '');
+  };
+  var h = '<details class="ex kr-box"' + (open ? ' open' : '') + ' ontoggle="if(this.open)mtKrMedia(this)"><summary>🏋 ' + esc(k.kop) + '</summary>' +
+    (k.opwarming ? '<div class="mu">Opwarming: ' + esc(k.opwarming) + '</div>' : '') +
+    (x ? '<div class="kr-knoppen"><button type="button" class="kr-beg" aria-pressed="' + (beg ? 'true' : 'false') + '" onclick="mtKrBeginnerZet(' + (!beg) + ', this)">Uitleg voor beginners: ' + (beg ? 'aan' : 'uit') + '</button>' +
+      ' <a href="help.html#kracht-techniek" class="mu">❓ Krachttraining voor beginners</a></div>' : '') +
+    '<table class="kr-t"><tbody>' + (k.regels || []).map(rij).join('') + '</tbody></table>';
+  if (!x){   /* oud uittreksel (vóór H5b): techniekpunten zoals op 23/12 */
+    var tp = (k.oef || []).filter(function(o){ return o.tp; }).map(function(o){ return '<li><b style="display:inline">' + esc(o.naam) + '</b>: ' + esc(o.tp) + (o.alt ? ' <span class="mu">(jeugd/alternatief: ' + esc(o.alt) + ')</span>' : '') + '</li>'; }).join('');
+    if (tp) h += '<details><summary class="mu">Techniekpunten</summary><ul>' + tp + '</ul></details>';
+  }
+  return h + '</details>';
+}
+function mtKrInfo(b){
+  var tr = b.closest('tr'), k = tr && tr.nextElementSibling; if (!k || !k.classList.contains('kr-kaart')) return;
+  k.hidden = !k.hidden; b.setAttribute('aria-expanded', k.hidden ? 'false' : 'true');
+  if (!k.hidden) mtKrMedia(k);
+}
+function mtKrMedia(scope){
+  if (!scope || !window.KKYKC || !KKYKC.api) return;
+  var imgs = [].slice.call(scope.querySelectorAll('img[data-krm]')).filter(function(i){ var kaart = i.closest('.kr-kaart'); return !kaart || !kaart.hidden; });
+  var nodig = imgs.map(function(i){ return i.getAttribute('data-krm'); }).filter(function(m, i, l){ return !MT_KR_MEDIA[m] && l.indexOf(m) === i; }).slice(0, 12);
+  var zet = function(){ imgs.forEach(function(i){ var d = MT_KR_MEDIA[i.getAttribute('data-krm')]; if (d && i.getAttribute('src') !== d) i.src = d; }); };
+  if (!nodig.length) return zet();
+  KKYKC.api('getKrachtMedia', [nodig]).then(function(r){ var m = (r && r.data) || {}; Object.keys(m).forEach(function(k){ if (/^data:image\/(jpeg|png|webp);base64,/.test(m[k])) MT_KR_MEDIA[k] = m[k]; }); zet(); }, function(){});
+}
+
+/* ---- subpagina Mijn kracht: eigen 1RM-waarden + submaximale test (Epley) volgens de jeugdregels ---- */
+var MT_KR_MELD = '';
+function mtKrEpley(g, h){ g = Number(String(g).replace(',', '.')); h = Number(h); if (!(g > 0) || g > 400 || Math.round(h) !== h || h < 2 || h > 10) return null; return Math.round(g * (1 + h / 30) * 10) / 10; }
+function mtKrBron(x){ return x.b === 't' ? 'getest' : x.b === 'tr' ? 'door je trainer' : 'geschat (' + mtKrKg(x.g) + ' kg × ' + x.h + ')'; }
+function mtKrachtPagina(){
+  var k = D.kr1; if (!k) return '<p class="mu">Nog niet beschikbaar. Vernieuw de app later opnieuw.</p>';
+  var mag = !k.jeugd || k.rm, h = MT_KR_MELD ? '<div class="mt-gem-meld" role="status">' + MT_KR_MELD + '</div>' : '';
+  h += mtKaart('kruitleg', mag ? 'Zo werkt het' : 'Kracht voor jou: met RIR', mag
+    ? '<p>Je <b>1RM</b> is het gewicht dat je net één keer kunt heffen. Je hoeft dat niet echt te testen: met een <b>submaximale test</b> schat de app het.</p><ul><li>Warm op, kies een gewicht waarmee je <b>' + (k.min || 2) + ' tot ' + (k.max || 10) + ' herhalingen</b> lukken tot (bijna) falen, met goede techniek. Weinig ervaring: liever 8 tot 10 herhalingen.</li><li>Vul het gewicht en het aantal herhalingen in. De app rekent je 1RM uit (formule van Epley).</li><li>Je waarde staat als <b>geschat</b> tot je trainer ze bevestigt. Bij een krachtsessie met %1RM zie je dan je eigen gewicht.</li><li>Nooit alleen tot falen: altijd een spotter of de veiligheidssteunen van het rack.</li></ul>'
+    : '<p>Jonger dan 18 of nog geen jaar krachttraining? Dan werkt de club niet met een 1RM maar met <b>RIR</b>: kies een gewicht waarbij je na de set nog het aantal herhalingen over hebt dat in je training staat. Zo leer je eerst de techniek, zonder maximale gewichten.</p><p class="mu">Wil je toch een test doen? Vraag het aan je trainer: die kan het voor jou toelaten.</p>') +
+    '<p class="mu"><a href="help.html#kracht-jeugd">❓ Uitleg voor beginners</a></p>';
+  var rijen = (k.oef || []).filter(function(o){ return (k.o || {})[o.id]; }).map(function(o){ var x = k.o[o.id];
+    return '<tr><td><b>' + esc(o.n) + '</b>' + (o.kern ? ' <span class="pil p-grijs">kerntest</span>' : '') + '</td><td><b>' + mtKrKg(x.kg) + ' kg</b></td><td>' + esc(dmy(x.d)) + '</td><td>' + esc(mtKrBron(x)) +
+      (x.bev ? ' <span class="pil p-ok">bevestigd</span>' : ' <span class="pil p-warn">nog niet bevestigd</span>') +
+      (x.b === 's' && !x.bev ? ' <button type="button" class="mt-gemist" onclick="mtKrWeg(\'' + esc(o.id) + '\', \'' + esc(x.d) + '\', this)">Wissen</button>' : '') + '</td></tr>'; }).join('');
+  h += mtKaart('krwaarden', 'Mijn 1RM-waarden', rijen ? '<div class="scroll"><table class="kr-t"><thead><tr><th>Oefening</th><th>1RM</th><th>Datum</th><th>Bron</th></tr></thead><tbody>' + rijen + '</tbody></table></div>'
+    : '<p class="mu">' + (mag ? 'Nog geen waarden. Doe een submaximale test en vul ze hieronder in.' : 'Geen waarden: voor jou rekent de club met RIR.') + '</p>');
+  if (mag && (k.oef || []).length) h += mtKaart('krtest', 'Submaximale test invullen',
+    '<form class="kr-form" onsubmit="return mtKrTest(this)"><label>Oefening <select name="oef">' + k.oef.map(function(o){ return '<option value="' + esc(o.id) + '">' + esc(o.n) + (o.kern ? ' (kerntest)' : '') + '</option>'; }).join('') + '</select></label>' +
+    '<label>Gewicht (kg) <input name="g" inputmode="decimal" autocomplete="off" required oninput="mtKrVoorbeeld(this.form)"></label>' +
+    '<label>Herhalingen (' + (k.min || 2) + '–' + (k.max || 10) + ') <input name="h" type="number" min="' + (k.min || 2) + '" max="' + (k.max || 10) + '" step="1" required oninput="mtKrVoorbeeld(this.form)"></label>' +
+    '<div class="kr-voorbeeld mu" aria-live="polite">Vul gewicht en herhalingen in.</div><button class="knop" type="submit">Bewaren</button></form>');
+  return h;
+}
+function mtKrVoorbeeld(f){ var r = mtKrEpley(f.g.value, f.h.value), v = f.querySelector('.kr-voorbeeld');
+  v.textContent = r ? 'Geschatte 1RM ≈ ' + mtKrKg(r) + ' kg' : (f.h.value && (Number(f.h.value) < 2 || Number(f.h.value) > 10) ? 'Enkel 2 tot 10 herhalingen: daarbuiten is de schatting onbetrouwbaar.' : 'Vul gewicht en herhalingen in.'); }
+function mtKrNa(r){ D.kr1 = r.data; try { KKYKC.vergeet('mijnData'); } catch (e) {} if (location.hash === '#kracht') mtToon('kracht'); }
+function mtKrTest(f){
+  var b = f.querySelector('button'); b.disabled = true;
+  KKYKC.api('mijnKrachtTest', [f.oef.value, f.g.value, f.h.value]).then(function(r){ MT_KR_MELD = 'Bewaard als geschatte 1RM. Je trainer bevestigt ze.'; mtKrNa(r); },
+    function(e){ b.disabled = false; MT_KR_MELD = esc((e && e.message) || 'Dat lukte niet.'); if (location.hash === '#kracht') mtToon('kracht'); });
+  return false;
+}
+function mtKrWeg(oef, d, b){ b.disabled = true;
+  KKYKC.api('mijnKrachtWeg', [oef, d]).then(function(r){ MT_KR_MELD = 'Gewist.'; mtKrNa(r); }, function(e){ b.disabled = false; MT_KR_MELD = esc((e && e.message) || 'Dat lukte niet.'); if (location.hash === '#kracht') mtToon('kracht'); }); }
+function mtKrTegel(){ var k = D.kr1; if (!k) return 'uitleg en 1RM'; var n = Object.keys(k.o || {}).length; return n ? n + (n === 1 ? ' 1RM-waarde' : ' 1RM-waarden') : (k.jeugd && !k.rm ? 'werken met RIR' : 'nog geen 1RM'); }
 
 /* ---------- laden: v8 (11/11/2026) eerst de laatst geladen gegevens, dan de nieuwe op de achtergrond ----------
    De ophaling langs de backend duurt enkele seconden. Daarom: bewaarde gegevens (per account, deze browser) meteen tonen,

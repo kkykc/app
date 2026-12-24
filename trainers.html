@@ -140,6 +140,7 @@ footer{margin-top:30px;text-align:center;font-style:italic;color:var(--muted);fo
 #cachebalk.cb-actueel,#cachebalk.cb-klaar{background:rgba(46,160,90,.13);border-color:rgba(46,160,90,.45)}
 #cachebalk button{margin-left:auto;background:#e8731a;color:#fff;border:0;border-radius:6px;padding:6px 14px;font-size:13px;font-weight:bold;cursor:pointer}
 #cachebalk button:disabled{opacity:.6;cursor:default}
+.kr-print{display:none}@media print{.kr-print{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}}
 </style></head><body>
 <script>
 /* Thema en weergave: keuze per toestel (enkel deze voorkeuren in de browser; geen sportergegevens) */
@@ -333,10 +334,15 @@ function afwBlok(it, p){
   return `<div class="afw ${cls}"><b>${esc(STATUS_TXT[it.status]||it.status)}</b>${it.reden ? " · "+esc(REDENEN[it.reden]||it.reden) : ""}${uit ? "<br>"+uit : ""}${it.opm ? `<br>💬 ${esc(it.opm)}` : ""}
     <div class="hist">${esc(door)} · ${esc(tijd)}${(it.hist||[]).length ? ` · ${it.hist.length} eerdere versie${it.hist.length===1?"":"s"}` : ""}</div></div>`;
 }
-function krBlok(p){   /* H5a */
+function krBlok(p){   /* H5a · H5b (23/12/2026): naam = knop → uitleg/foto's/video (oefPopup, bibliotheek); afdruk: 'Zo begin je' in één regel; link naar 1RM en gewichtenlijst */
   const k = p.kr; if (!k) return "";
-  const tp = (k.oef||[]).filter(o => o.tp).map(o => `<li><b>${esc(o.naam)}</b>: ${esc(o.tp)}${o.alt ? ` <span class="meta">(jeugd/alternatief: ${esc(o.alt)})</span>` : ""}</li>`).join("");
-  return `<details class="opw" open><summary>🏋 ${esc(k.kop)}</summary>${k.opwarming ? `<div class="meta">Opwarming: ${esc(k.opwarming)}</div>` : ""}<ul style="margin:4px 0 0 18px;padding:0">${(k.regels||[]).map(x => `<li>${esc(x)}</li>`).join("")}</ul>${tp ? `<details style="margin-top:4px"><summary class="meta">Techniekpunten</summary><ul style="margin:4px 0 0 18px;padding:0">${tp}</ul></details>` : ""}</details>`;
+  const tp = (k.oef||[]).filter(o => o.tp).map(o => `<li><b>${esc(o.naam)}</b>: ${esc(o.tp)}${o.alt ? ` <span class="meta">(jeugd/alternatief: ${esc(o.altn || o.alt)})</span>` : ""}</li>`).join("");
+  const x = Array.isArray(k.x) && k.x.length === (k.regels||[]).length ? k.x : null, bo = id => (((B.bib||{}).oefeningen)||{})[id];
+  const rij = (r, i) => { const xi = x ? x[i] : null, j = String(r).indexOf(": "), naam = j > 0 ? r.slice(0, j) : r, rest = j > 0 ? r.slice(j + 2) : "", b = xi && bo(xi.oef);
+    return `<li>${xi ? `<button type="button" class="linkknop krnaam" data-kroef="${esc(xi.oef)}">${esc(naam)}</button>` : esc(naam)}${rest ? ": " + esc(rest) : ""}${b && b.beginner ? `<div class="meta kr-print">Zo begin je: ${esc(String(b.beginner).replace(/\s+/g, " "))}</div>` : ""}</li>`; };
+  const pct = x ? x.filter(y => y.int && y.int.soort === "%1RM") : [];
+  const link = "kracht.html?g=" + encodeURIComponent(p.groep||"") + (pct.length ? "&lijst=" + encodeURIComponent(pct.map(y => y.oef + ":" + y.int.waarde).join(",")) : "");
+  return `<details class="opw" open><summary>🏋 ${esc(k.kop)}</summary>${k.opwarming ? `<div class="meta">Opwarming: ${esc(k.opwarming)}</div>` : ""}<ul style="margin:4px 0 0 18px;padding:0">${(k.regels||[]).map(rij).join("")}</ul>${tp ? `<details style="margin-top:4px"><summary class="meta">Techniekpunten</summary><ul style="margin:4px 0 0 18px;padding:0">${tp}</ul></details>` : ""}<div class="meta noprint" style="margin-top:4px">${x ? "Tik op een oefening voor uitleg, foto's en video. " : ""}<a href="${link}">🏋 ${pct.length ? "Gewichtenlijst en 1RM" : "1RM-beheer"}</a></div></details>`;
 }
 function owBlok(p){
   if (!p.ow) return "";
@@ -678,7 +684,7 @@ function oefPopup(id){
   const x = B.bib.oefeningen[id]; if (!x) return;
   const blok = (k, t) => t ? `<div class="oefveld"><b>${k}</b>${tekst(t)}</div>` : "";
   const o = dlgStapel(`<h2>${esc(x.naam)}</h2><div class="meta">${esc([CATS[x.cat||"andere"], (x.groepen||[]).length ? "groep "+x.groepen.join(", ") : "", x.materiaal, x.spieren].filter(Boolean).join(" · "))}</div>${img(x.media, "groot")}
-    ${blok("Uitvoering", x.uitleg)}${blok("Waarom", x.waarom)}${blok("Lichter", x.lichter)}${blok("Zwaarder", x.zwaarder)}${x.video ? `<p><a href="${esc(x.video)}" target="_blank" rel="noopener">▶ Video bekijken</a></p>` : ""}
+    ${blok("Uitvoering", x.uitleg)}${blok("Zo begin je", x.beginner)}${blok("Veelgemaakte fouten", x.fouten)}${blok("Waarom", x.waarom)}${blok("Lichter", x.lichter)}${blok("Zwaarder", x.zwaarder)}${x.video ? (KKYKC.ytId(x.video) ? KKYKC.ytHtml(KKYKC.ytId(x.video), x.naam) : `<p><a href="${esc(x.video)}" target="_blank" rel="noopener">▶ Video bekijken</a></p>`) : ""}
     <div class="acties">${magBew("o", id) ? `<button class="btn rand" id="oe">✎ Bewerken</button>` : ""}<button class="btn rand" id="ox">Sluiten</button></div>`);
   o.querySelector("#ox").onclick = o.sluit; o.querySelector("#ox").focus(); if (o.querySelector("#oe")) o.querySelector("#oe").onclick = () => { o.sluit(); oefEditor(id); };
   laadMedia();
@@ -823,7 +829,7 @@ function planEditor(id, dupliceer){
   };
 }
 function oefEditor(id, klaar, ouder){
-  const x = id ? JSON.parse(JSON.stringify(B.bib.oefeningen[id])) : {naam:"", uitleg:"", waarom:"", lichter:"", zwaarder:"", materiaal:"", spieren:"", video:"", media:[]};
+  const x = id ? JSON.parse(JSON.stringify(B.bib.oefeningen[id])) : {naam:"", uitleg:"", waarom:"", lichter:"", zwaarder:"", materiaal:"", spieren:"", video:"", media:[], beginner:"", fouten:""};
   const doc = document.createElement("div"); doc.className = "ovl"; doc.style.zIndex = 60;
   doc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true"><h2>${id ? "Oefening bewerken" : "Nieuwe oefening"}</h2>
     <label for="oN">Naam</label><input type="text" id="oN" maxlength="80" value="${esc(x.naam)}">
@@ -831,9 +837,11 @@ function oefEditor(id, klaar, ouder){
     <label>Voor groep</label>${groepVink("o", x.groepen)}
     <label for="oU">Uitvoering</label><textarea id="oU" maxlength="1500">${esc(x.uitleg)}</textarea>
     <label for="oW">Waarom</label><textarea id="oW" maxlength="600" style="min-height:56px">${esc(x.waarom)}</textarea>
+    <label for="oB">Zo begin je <span class="meta">(beginners: startgewicht, opbouw, ademhaling)</span></label><textarea id="oB" maxlength="1000" style="min-height:56px">${esc(x.beginner||"")}</textarea>
+    <label for="oF">Veelgemaakte fouten</label><textarea id="oF" maxlength="1000" style="min-height:56px">${esc(x.fouten||"")}</textarea>
     <div class="rij2"><div><label for="oL">Lichter</label><input type="text" id="oL" maxlength="400" value="${esc(x.lichter)}"></div><div><label for="oZ">Zwaarder</label><input type="text" id="oZ" maxlength="400" value="${esc(x.zwaarder)}"></div></div>
     <div class="rij2"><div><label for="oM">Materiaal</label><input type="text" id="oM" maxlength="120" value="${esc(x.materiaal)}"></div><div><label for="oS">Spieren / focus</label><input type="text" id="oS" maxlength="120" value="${esc(x.spieren)}"></div></div>
-    <label for="oV">Videolink (https:&#47;&#47;…)</label><input type="text" id="oV" maxlength="400" value="${esc(x.video)}">
+    <label for="oV">Videolink (https:&#47;&#47;…; YouTube wordt in de app afgespeeld)</label><input type="text" id="oV" maxlength="400" value="${esc(x.video)}">
     <label>Afbeeldingen</label><div id="oMed"></div><div id="fout" class="fout" role="alert"></div>
     <div class="acties"><button class="btn" id="ok">Opslaan</button><button class="btn rand" id="x">Annuleren</button></div></div>`;
   document.body.appendChild(doc);
@@ -845,7 +853,7 @@ function oefEditor(id, klaar, ouder){
   doc.querySelector("#x").onclick = () => doc.remove();
   doc.querySelector("#ok").onclick = async () => {
     const v = s => doc.querySelector(s).value;
-    const inv = {id, naam:v("#oN"), uitleg:v("#oU"), waarom:v("#oW"), lichter:v("#oL"), zwaarder:v("#oZ"), materiaal:v("#oM"), spieren:v("#oS"), video:v("#oV"), media:x.media, cat:v("#oC"), groepen:[...doc.querySelectorAll("[data-og]:checked")].map(x => x.dataset.og)};
+    const inv = {id, naam:v("#oN"), uitleg:v("#oU"), waarom:v("#oW"), lichter:v("#oL"), zwaarder:v("#oZ"), materiaal:v("#oM"), spieren:v("#oS"), video:v("#oV"), media:x.media, beginner:v("#oB"), fouten:v("#oF"), cat:v("#oC"), groepen:[...doc.querySelectorAll("[data-og]:checked")].map(x => x.dataset.og)};
     if (inv.naam.trim().length < 2){ doc.querySelector("#fout").textContent = "Geef de oefening een naam."; return; }
     doc.querySelector("#ok").disabled = true;
     try { const r = await gs("bewaarOefening", inv); bibNa(r.bib); doc.remove(); melding("Oefening opgeslagen."); if (klaar) klaar(r.id); else if (B.tab === "bib") renderBib(); }
@@ -1402,4 +1410,12 @@ melding = function(){ var r = e2MeldingOud.apply(this, arguments); e2Ververs(); 
 KKYKC.sub.start({ home: "Trainersportaal", routes: E2.routes, toon: e2Toon, open: function(){ return !!document.querySelector(".ovl"); } });
 var e2AfmeldenOud = appAfmelden;
 appAfmelden = function(){ E2.groepen = null; E2.geen = false; E2.hoofd = false; return e2AfmeldenOud.apply(this, arguments); };   /* ander account → groepen opnieuw */
+/* H5b (23/12/2026): krachtsessie – naam van een oefening → uitleg, foto's en video uit de bibliotheek (zelfde venster als in de bibliotheek) */
+document.addEventListener("click", async function (e) {
+  var b = e.target && e.target.closest ? e.target.closest("[data-kroef]") : null; if (!b) return;
+  e.preventDefault(); var id = b.getAttribute("data-kroef");
+  try { if (!B.bib) await laadBib(); } catch (x) {}
+  if (B.bib && B.bib.oefeningen && B.bib.oefeningen[id]) oefPopup(id);
+  else melding("Nog geen uitleg voor deze oefening in de bibliotheek.", true);
+});
 </script></body></html>

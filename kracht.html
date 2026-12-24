@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>KKYKC – 1RM en gewichtenlijst</title>
+<!-- H5b (23/12/2026): 1RM-beheer en gewichtenlijst voor trainers (eigen groepen) en hoofdtrainers (alle groepen).
+     Gegevens enkel via de API (getKrachtGroep e.a., ApiKracht.gs); geen namen of waarden in deze code. Niets bewaard op het toestel.
+     Jeugdregels (jonger dan 18 of < 1 jaar krachtervaring): geen 1RM-test, geen %1RM > 85 %, gewichtenlijst toont RIR – tenzij "1RM-test toegelaten". -->
+<style>
+  :root { --or: #e8630a; --or2: #c96008; --tekst: #1f2328; --zacht: #59636e; --rand: #d0d7de; --vlak: #f6f8fa; --bg: #fff; --ok: #1a7f37; --warn: #9a6700; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tekst: #e6e6e6; --zacht: #9aa4ae; --rand: #3a414a; --vlak: #20242a; --bg: #16181c; --ok: #57ab5a; --warn: #d4a72c; } }
+  :root[data-theme="dark"] { --tekst: #e6e6e6; --zacht: #9aa4ae; --rand: #3a414a; --vlak: #20242a; --bg: #16181c; --ok: #57ab5a; --warn: #d4a72c; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: var(--tekst); background: var(--bg); line-height: 1.45; font-size: 15px; }
+  header.kop { background: var(--or); color: #fff; padding: 12px 16px; } header.kop h1 { margin: 0; font-size: 20px; } header.kop p { margin: 2px 0 0; font-size: 13px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 0 14px 60px; }
+  h2 { font-size: 18px; margin: 22px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  .chip { min-height: 40px; padding: 6px 14px; border-radius: 20px; border: 1px solid var(--rand); background: var(--vlak); color: var(--tekst); font: inherit; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--or2); border-color: var(--or2); color: #fff; font-weight: bold; }
+  .mu { color: var(--zacht); font-size: 13px; }
+  .kaart { border: 1px solid var(--rand); border-radius: 10px; padding: 10px 12px; background: var(--vlak); margin: 10px 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--rand); vertical-align: top; }
+  thead th { border-top: 0; font-size: 13px; color: var(--zacht); }
+  .pil { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; border: 1px solid var(--rand); white-space: nowrap; }
+  .p-ok { color: var(--ok); border-color: var(--ok); } .p-warn { color: var(--warn); border-color: var(--warn); }
+  button.k, a.k { min-height: 36px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--rand); background: var(--bg); color: var(--tekst); font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  button.k.hoofd { background: var(--or2); border-color: var(--or2); color: #fff; font-weight: bold; }
+  button.k.gevaar { color: #cf222e; }
+  .rij { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 6px 0; }
+  label { display: grid; gap: 3px; font-size: 13px; }
+  input, select { min-height: 38px; font: inherit; padding: 0 8px; border-radius: 8px; border: 1px solid var(--rand); background: var(--bg); color: var(--tekst); }
+  input.kort { width: 90px; }
+  .melding { padding: 8px 12px; border-radius: 8px; background: var(--vlak); border-left: 4px solid var(--or); margin: 10px 0; }
+  .melding.fout { border-left-color: #cf222e; }
+  .acties { display: flex; flex-wrap: wrap; gap: 6px; }
+  footer { color: var(--zacht); font-size: 12px; margin-top: 30px; text-align: center; } footer a { color: inherit; }
+  .print-titel { display: none; }
+  @media print { .noprint, header.kop, footer { display: none !important; } .print-titel { display: block; font-size: 18px; font-weight: bold; margin: 0 0 6px; } body { font-size: 12px; } .kaart { border: 0; padding: 0; background: none; } }
+</style>
+<script src="api.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#c96008">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+<header class="kop"><h1>1RM en gewichtenlijst</h1><p>Krachtwaarden van je groep · jeugdregels van de club</p></header>
+<main>
+  <div id="melding" role="status" aria-live="polite"></div>
+  <div class="chips noprint" id="groepen" role="group" aria-label="Groep"></div>
+
+  <section id="secLijst" hidden>
+    <h2 class="noprint">Gewichtenlijst</h2>
+    <div class="kaart noprint">
+      <p class="mu" style="margin-top:0">Persoonlijk gewicht = %1RM × laatste 1RM, naar beneden afgerond op de stap van de oefening (halterstang 2,5 kg, dumbbell 2 kg). Jeugd zonder toelating: RIR in plaats van kg; met toelating max. <span id="jmax">85</span> %.</p>
+      <div id="lijstInv"></div>
+      <div class="rij"><button class="k" type="button" id="lijstPlus">+ Oefening</button><button class="k hoofd" type="button" id="afdruk">Afdrukken</button></div>
+    </div>
+    <div class="print-titel" id="printTitel"></div>
+    <div class="scroll" id="lijstTabel"></div>
+  </section>
+
+  <section id="secBeheer" class="noprint" hidden>
+    <h2>1RM per sporter</h2>
+    <div class="rij"><label>Oefening <select id="oefKeuze"></select></label></div>
+    <div class="scroll" id="beheer"></div>
+    <p class="mu">Getest = echte 1RM-test met toezicht · Geschat = Epley uit 2–10 herhalingen tot (bijna) falen · Trainer = jouw inschatting. Wat een trainer invult, is meteen bevestigd. Een schatting van de sporter zelf blijft "niet bevestigd" tot je op Bevestigen tikt.</p>
+  </section>
+
+  <footer>Krachtwaarden blijven in de eigen opslag van de app (niet in Planning KKYKC). · <a href="help.html#kracht-1rm">Uitleg</a> · <a href="privacy.html">Privacy</a></footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var S = null, LIJST = [], OEF = '', OPEN = '', WEG = '';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>'"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]; }); }
+  function kg(x) { return String(Math.round(x * 10) / 10).replace('.', ','); }
+  function dmy(d) { var p = String(d || '').split('-'); return p.length === 3 ? (+p[2]) + '/' + (+p[1]) + '/' + p[0].slice(2) : ''; }
+  function meld(t, fout) { $('melding').innerHTML = t ? '<div class="melding' + (fout ? ' fout' : '') + '">' + esc(t) + '</div>' : ''; }
+  function oefN(id) { var o = (S.oef || []).filter(function (x) { return x.id === id; })[0]; return o ? o.n : id; }
+  function oefStap(id) { var o = (S.oef || []).filter(function (x) { return x.id === id; })[0]; return (o && o.stap) || 1; }
+  function bron(x) { return x.b === 't' ? 'getest' : x.b === 'tr' ? 'trainer' : 'geschat' + (x.h ? ' (' + kg(x.g) + ' × ' + x.h + ')' : ''); }
+
+  /* ---- URL: kracht.html?g=A&lijst=bankdrukken:85,bench-pull:85 (link uit de krachtsessie in het portaal) ---- */
+  var q = new URLSearchParams(location.search), G = String(q.get('g') || '').toUpperCase().replace(/[^ABC]/g, '').slice(0, 1);
+  String(q.get('lijst') || '').split(',').forEach(function (x) { var p = x.split(':'), id = String(p[0] || '').replace(/[^a-z0-9-]/g, ''), v = Number(p[1]);
+    if (id && v > 0 && v <= 100) LIJST.push({ oef: id, pct: v }); });
+
+  function laad(groep) {
+    meld('Laden…');
+    KKYKC.gs('getKrachtGroep', groep || '').then(function (d) { S = d; meld(''); teken(); }, function (e) { meld((e && e.message) || 'Laden mislukt.', true); });
+  }
+  function teken() {
+    if (!S.groepen.length) { meld('Je hebt nog geen groep in de trainersstructuur (Team → Structuur). Vraag het aan een hoofdtrainer.', true); return; }
+    $('groepen').innerHTML = S.groepen.map(function (g) { return '<button type="button" class="chip" data-g="' + g + '" aria-pressed="' + (g === S.groep) + '">Groep ' + g + '</button>'; }).join('');
+    [].forEach.call($('groepen').querySelectorAll('[data-g]'), function (b) { b.onclick = function () { history.replaceState(null, '', '?g=' + b.dataset.g + (LIJST.length ? '&lijst=' + LIJST.map(function (x) { return x.oef + ':' + x.pct; }).join(',') : '')); laad(b.dataset.g); }; });
+    $('jmax').textContent = S.jmax || 85;
+    if (!OEF || !S.oef.some(function (o) { return o.id === OEF; })) OEF = (S.oef[0] || {}).id || '';
+    if (!LIJST.length) S.oef.filter(function (o) { return o.kern; }).forEach(function (o) { LIJST.push({ oef: o.id, pct: 72 }); });
+    $('secLijst').hidden = false; $('secBeheer').hidden = false;
+    tekenLijst(); tekenBeheer();
+  }
+
+  /* ---------- gewichtenlijst ---------- */
+  function gewicht(sp, it) {
+    var r = (sp.o || {})[it.oef];
+    if (sp.jeugd && !sp.rm) return '<span class="mu">RIR</span>';
+    if (!r) return '<span class="mu">–</span>';
+    var pct = it.pct, jm = S.jmax || 85; if (sp.jeugd && pct > jm) pct = jm;
+    var s = oefStap(it.oef), w = Math.floor(pct / 100 * r.kg / s + 1e-9) * s;
+    return '<b>' + kg(w) + ' kg</b>' + (pct !== it.pct ? ' <span class="mu">(' + pct + ' %)</span>' : '') + (r.bev ? '' : ' <span class="mu">*</span>');
+  }
+  function tekenLijst() {
+    $('lijstInv').innerHTML = LIJST.map(function (it, i) {
+      return '<div class="rij"><label>Oefening <select data-li="' + i + '">' + S.oef.map(function (o) { return '<option value="' + esc(o.id) + '"' + (o.id === it.oef ? ' selected' : '') + '>' + esc(o.n) + '</option>'; }).join('') + '</select></label>' +
+        '<label>%1RM <input class="kort" type="number" min="20" max="100" step="1" data-lp="' + i + '" value="' + esc(it.pct) + '"></label>' +
+        '<button class="k" type="button" data-lw="' + i + '" aria-label="Oefening uit de lijst halen">✕</button></div>';
+    }).join('');
+    [].forEach.call($('lijstInv').querySelectorAll('[data-li]'), function (s) { s.onchange = function () { LIJST[+s.dataset.li].oef = s.value; tekenTabel(); }; });
+    [].forEach.call($('lijstInv').querySelectorAll('[data-lp]'), function (s) { s.oninput = function () { var v = Number(s.value); if (v >= 20 && v <= 100) { LIJST[+s.dataset.lp].pct = v; tekenTabel(); } }; });
+    [].forEach.call($('lijstInv').querySelectorAll('[data-lw]'), function (b) { b.onclick = function () { LIJST.splice(+b.dataset.lw, 1); tekenLijst(); }; });
+    tekenTabel();
+  }
+  function tekenTabel() {
+    $('printTitel').textContent = 'Gewichtenlijst groep ' + S.groep;
+    if (!S.sporters.length) { $('lijstTabel').innerHTML = '<p class="mu">Geen actieve sporters in groep ' + esc(S.groep) + '.</p>'; return; }
+    $('lijstTabel').innerHTML = '<table><thead><tr><th>Sporter</th>' + LIJST.map(function (it) { return '<th>' + esc(oefN(it.oef)) + ' · ' + it.pct + ' %</th>'; }).join('') + '</tr></thead><tbody>' +
+      S.sporters.map(function (sp) { return '<tr><td>' + esc(sp.n) + (sp.jeugd ? ' <span class="pil p-warn">jeugdregels</span>' : '') + '</td>' + LIJST.map(function (it) { return '<td>' + gewicht(sp, it) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table><p class="mu">* geschat door de sporter, nog niet bevestigd · RIR = kies een gewicht waarbij nog het aantal herhalingen uit het plan over is · – = nog geen 1RM.</p>';
+  }
+  $('lijstPlus').onclick = function () { if (S && S.oef.length) { LIJST.push({ oef: S.oef[0].id, pct: 72 }); tekenLijst(); } };
+  $('afdruk').onclick = function () { window.print(); };
+
+  /* ---------- 1RM per sporter ---------- */
+  function tekenBeheer() {
+    $('oefKeuze').innerHTML = S.oef.map(function (o) { return '<option value="' + esc(o.id) + '"' + (o.id === OEF ? ' selected' : '') + '>' + esc(o.n) + (o.kern ? ' (kerntest)' : '') + '</option>'; }).join('');
+    $('oefKeuze').onchange = function () { OEF = this.value; OPEN = ''; WEG = ''; tekenBeheer(); };
+    if (!S.sporters.length) { $('beheer').innerHTML = '<p class="mu">Geen actieve sporters in deze groep.</p>'; return; }
+    $('beheer').innerHTML = '<table><thead><tr><th>Sporter</th><th>Regels</th><th>1RM ' + esc(oefN(OEF)) + '</th><th>Acties</th></tr></thead><tbody>' + S.sporters.map(function (sp, i) {
+      var x = (sp.o || {})[OEF], regels = sp.jeugd ? '<span class="pil p-warn">jeugdregels</span>' : '<span class="pil">volwassen, ervaren</span>';
+      regels += '<div class="mu">' + (sp.volw ? 'volwassen' : 'jonger dan 18 of onbekend') + ' · kracht sinds ' + esc(sp.kv || '?') + '</div>';
+      regels += '<label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" data-rm="' + i + '"' + (sp.rm ? ' checked' : '') + '> 1RM-test toegelaten</label>';
+      var w = x ? '<b>' + kg(x.kg) + ' kg</b> <span class="mu">' + esc(dmy(x.d)) + ' · ' + esc(bron(x)) + '</span> ' + (x.bev ? '<span class="pil p-ok">bevestigd</span>' : '<span class="pil p-warn">niet bevestigd</span>') + (x.n > 1 ? '<div class="mu">' + x.n + ' waarden in de historiek</div>' : '') : '<span class="mu">–</span>';
+      var a = '<div class="acties">' + (x && !x.bev ? '<button class="k hoofd" type="button" data-bev="' + i + '">Bevestigen</button>' : '') + '<button class="k" type="button" data-inv="' + i + '">Invullen</button>' +
+        (x ? (WEG === sp.n ? '<button class="k gevaar" type="button" data-weg2="' + i + '">Zeker wissen?</button>' : '<button class="k gevaar" type="button" data-weg="' + i + '">Wissen</button>') : '') + '</div>';
+      var f = OPEN === sp.n ? '<tr><td colspan="4"><form class="rij" data-f="' + i + '"><label>Soort <select name="soort"><option value="geschat">geschat (gewicht × herhalingen)</option><option value="trainer">trainer (inschatting in kg)</option>' +
+        (!sp.jeugd || sp.rm ? '<option value="getest">getest (1RM-test)</option>' : '') + '</select></label><label data-s="g">Gewicht kg <input class="kort" name="g" inputmode="decimal"></label><label data-s="g">Herhalingen (' + (S.min || 2) + '–' + (S.max || 10) + ') <input class="kort" name="h" type="number" min="2" max="10"></label>' +
+        '<label data-s="kg" hidden>1RM kg <input class="kort" name="kg" inputmode="decimal"></label><button class="k hoofd" type="submit">Bewaren</button><button class="k" type="button" data-x="1">Annuleren</button></form></td></tr>' : '';
+      return '<tr><td>' + esc(sp.n) + '</td><td>' + regels + '</td><td>' + w + '</td><td>' + a + '</td></tr>' + f;
+    }).join('') + '</tbody></table>';
+    var B = $('beheer'), sp = function (el, k) { return S.sporters[+el.getAttribute(k)]; };
+    var doe = function (fn, args, ok) { meld('Bewaren…'); KKYKC.gs.apply(null, [fn].concat(args)).then(function (d) { S = d; OPEN = ''; WEG = ''; meld(ok); tekenLijst(); tekenBeheer(); }, function (e) { meld((e && e.message) || 'Dat lukte niet.', true); }); };
+    [].forEach.call(B.querySelectorAll('[data-rm]'), function (c) { c.onchange = function () { doe('zetKrachtRm', [S.groep, sp(c, 'data-rm').n, c.checked], c.checked ? '1RM-test toegelaten.' : '1RM-test niet meer toegelaten.'); }; });
+    [].forEach.call(B.querySelectorAll('[data-bev]'), function (b) { b.onclick = function () { var s = sp(b, 'data-bev'); doe('bevestigKracht', [S.groep, s.n, OEF, s.o[OEF].d], 'Bevestigd.'); }; });
+    [].forEach.call(B.querySelectorAll('[data-inv]'), function (b) { b.onclick = function () { OPEN = sp(b, 'data-inv').n; WEG = ''; tekenBeheer(); var f = B.querySelector('form [name=g]'); if (f) f.focus(); }; });
+    [].forEach.call(B.querySelectorAll('[data-weg]'), function (b) { b.onclick = function () { WEG = sp(b, 'data-weg').n; tekenBeheer(); }; });
+    [].forEach.call(B.querySelectorAll('[data-weg2]'), function (b) { b.onclick = function () { var s = sp(b, 'data-weg2'); doe('krachtWeg', [S.groep, s.n, OEF, s.o[OEF].d], 'Gewist.'); }; });
+    [].forEach.call(B.querySelectorAll('form[data-f]'), function (f) {
+      var wissel = function () { var g = f.soort.value === 'geschat'; [].forEach.call(f.querySelectorAll('[data-s=g]'), function (l) { l.hidden = !g; }); f.querySelector('[data-s=kg]').hidden = g; };
+      f.soort.onchange = wissel; wissel();
+      f.querySelector('[data-x]').onclick = function () { OPEN = ''; tekenBeheer(); };
+      f.onsubmit = function (e) { e.preventDefault(); var s = sp(f, 'data-f');
+        doe('bewaarKracht', [S.groep, s.n, OEF, { soort: f.soort.value, kg: f.kg.value, g: f.g.value, h: f.h.value }], 'Bewaard (bevestigd).'); };
+    });
+  }
+
+  /* ---------- start ---------- */
+  function start() {
+    if (!(window.KKYKC && KKYKC.aangemeld && KKYKC.aangemeld())) { $('melding').innerHTML = '<div class="melding">Meld je aan om de krachtwaarden van je groep te zien. <a href="index.html?blijf=1">Aanmelden</a></div>'; return; }
+    KKYKC.rollen().then(function (r) {
+      if (!r.some(function (x) { return x === 'trainer' || x === 'hoofdtrainer'; })) { meld('Deze pagina is enkel voor trainers. Je eigen krachtwaarden staan in Mijn trainingen → Mijn kracht.', true); return; }
+      laad(G);
+    }, function () { meld('Je rol kon niet gelezen worden. Herlaad de pagina.', true); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+</body>
+</html>

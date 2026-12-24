@@ -3495,7 +3495,7 @@ function ldTeken(o){
   var tel = document.createElement("div"); tel.id = "ldTel"; tel.className = "ld-tel"; tel.textContent = ldTel(); inh.appendChild(tel);
   var wr = document.createElement("div"); wr.className = "ld-wrap";
   var tb = document.createElement("table"); tb.className = "ld-t";
-  tb.innerHTML = "<thead><tr><th>Naam (= blad)</th><th>Groep</th><th>Actief</th><th title='Water-flex enkel voor volwassenen (H2)'>Volwassen</th><th>Volledige naam</th><th>Naam in testbestand</th><th>Naam in wedstrijden</th><th>Logboek</th><th><span class='sr-only'>Verwijderen</span></th></tr></thead>";
+  tb.innerHTML = "<thead><tr><th>Naam (= blad)</th><th>Groep</th><th>Actief</th><th title='Water-flex enkel voor volwassenen (H2)'>Volwassen</th><th title='H5b: maand waarin de sporter met krachttraining begon. Leeg of minder dan 1 jaar (of niet volwassen) = jeugdregels: geen 1RM-test, RIR i.p.v. %1RM'>Kracht sinds</th><th>Volledige naam</th><th>Naam in testbestand</th><th>Naam in wedstrijden</th><th>Logboek</th><th><span class='sr-only'>Verwijderen</span></th></tr></thead>";
   var bd = document.createElement("tbody");
   LD.lijst.forEach(function(l, i){
     var tr = document.createElement("tr"); if (l.actief === false) tr.className = "ld-uit"; if (l.nieuw) tr.classList.add("ld-gew");
@@ -3509,6 +3509,9 @@ function ldTeken(o){
     (function(){ var tv = document.createElement("td"), lv = document.createElement("label"), cv = document.createElement("input"); lv.className = "ld-ch";   /* H2: volwassen */
       cv.type = "checkbox"; cv.checked = l.volw === true; cv.setAttribute("aria-label", l.n + " volwassen");
       cv.onchange = function(){ l.volw = cv.checked; ldWijzig(o); }; lv.appendChild(cv); tv.appendChild(lv); tr.appendChild(tv); })();
+    (function(){ var tk = document.createElement("td"), ik = document.createElement("input"); ik.type = "month"; ik.value = l.kv || ""; ik.max = new Date().toISOString().slice(0, 7);   /* H5b: krachtervaring sinds (jjjj-mm) */
+      ik.setAttribute("aria-label", "Krachttraining sinds, " + l.n); ik.placeholder = "jjjj-mm"; ik.style.minWidth = "8.5em";
+      ik.oninput = function(){ l.kv = ik.value; ldWijzig(o); }; tk.appendChild(ik); tr.appendChild(tk); })();
     [["vol", 80, "Volledige naam"], ["test", 40, "Naam in testbestand"], ["wed", 80, "Naam in wedstrijden"]].forEach(function(v){
       var td = document.createElement("td"), inp = document.createElement("input"); inp.type = "text"; inp.maxLength = v[1]; inp.value = l[v[0]] || "";
       inp.setAttribute("aria-label", v[2] + " van " + l.n); if (v[0] === "wed") inp.placeholder = "= volledige naam"; if (v[0] === "test") inp.placeholder = "= naam";
@@ -3549,7 +3552,7 @@ function ldTeken(o){
 }
 function ldBewaar(o){
   var b = o.querySelector("#ldBewaar"), m = o.querySelector("#ldMelding"); b.disabled = true; m.textContent = "Bewaren…";
-  var lijst = LD.lijst.map(function(l){ return { n: l.n, g: l.g || "", actief: l.actief !== false, volw: l.volw === true, vol: l.vol || "", test: l.test || "", wed: l.wed || "" }; });
+  var lijst = LD.lijst.map(function(l){ return { n: l.n, g: l.g || "", actief: l.actief !== false, volw: l.volw === true, kv: l.kv || "", vol: l.vol || "", test: l.test || "", wed: l.wed || "" }; });   /* H5b: + kv */
   gs("bewaarLeden", lijst, LD.t).then(function(r){
     LD = Object.assign(r, { gewijzigd: false }); ldTeken(o);
     var mm = o.querySelector("#ldMelding"); mm.textContent = "Bewaard. ";

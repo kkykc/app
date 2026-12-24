@@ -450,7 +450,7 @@ var RK = (function () {
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RK;
 
-/* ===================== KKYKC – krachtmodule (kracht.js) – H5a 21/12/2026 =====================
+/* ===================== KKYKC – krachtmodule (kracht.js) – H5a 21/12/2026 · H5b 23/12/2026 (uittreksel + x/stap/altn, epley, gewicht) =====================
    Eén implementatie voor de server (KrachtKern.gs in de API, via bouw_planner.py), de planner-pagina en de node-tests.
    Plan: plan-app-H5-kracht-2026-12-05.md (§2 datamodel, §5 periodisering, §7 startbibliotheek) + beslissingen 21/12 (E1–E4, K2, fitness-voorstel).
    kracht_json (kolom in tab Sessies van Planning KKYKC, geen persoonsgegevens):
@@ -615,7 +615,26 @@ var KR = (function () {
     kj = lees(kj); if (!kj) return null; var oef = oefeningen(oefTab), gebruikt = {};
     kj.oefeningen.forEach(function (x) { gebruikt[x.oef] = true; });
     return { kop: kop(kj), opwarming: kj.opwarming || '', plan: kj.plan || '', regels: regels(kj, oefTab),
-      oef: Object.keys(gebruikt).map(function (id) { var o = oef[id] || {}; return { id: id, naam: str(o.naam || id), tp: str(o.techniekpunten), alt: str(o.jeugd_alt) }; }) };
+      oef: Object.keys(gebruikt).map(function (id) { var o = oef[id] || {}, s = num(o.stap_kg); var r = { id: id, naam: str(o.naam || id), tp: str(o.techniekpunten), alt: str(o.jeugd_alt) };
+        if (s) r.stap = s; if (r.alt && oef[r.alt]) r.altn = str(oef[r.alt].naam || r.alt); return r; }),
+      /* H5b (23/12): per regel de oefening en het voorschrift → persoonlijk gewicht en uitleg in Mijn trainingen (geen persoonsgegevens) */
+      x: kj.oefeningen.map(function (x) { var r = { oef: x.oef }; if (x.int) r.int = { soort: x.int.soort, waarde: x.int.waarde }; if (x.rir) r.rir = x.rir; return r; }) };
+  }
+  /* ---------- H5b (23/12/2026): persoonlijke waarden – Epley (plan §3) en persoonlijk gewicht (stap_kg) ---------- */
+  var EPLEY_MIN = 2, EPLEY_MAX = 10, JEUGD_MAX_PCT = 85;
+  function bibId(oefId) { return str(oefId).trim(); }   /* bibliotheek van het trainersportaal: zelfde id (beslissing E4) */
+  /* 1RM = gewicht × (1 + herh/30); enkel 2–10 herhalingen (Reynolds 2006, Mayhew 2008) – anders null (onbetrouwbaar) */
+  function epley(kg, herh) {
+    var g = num(kg), h = num(herh);
+    if (g === null || h === null || g <= 0 || g > 400 || Math.round(h) !== h || h < EPLEY_MIN || h > EPLEY_MAX) return null;
+    return Math.round(g * (1 + h / 30) * 10) / 10;
+  }
+  /* %1RM × 1RM, naar beneden afgerond op stap_kg (halterstang 2,5 · dumbbell 2); jeugd = max 85 % (plan §7) */
+  function gewicht(pct, rm, stap, jeugd) {
+    var p = num(pct), r = num(rm), s = num(stap) || 1;
+    if (p === null || r === null || p <= 0 || r <= 0) return null;
+    if (jeugd && p > JEUGD_MAX_PCT) p = JEUGD_MAX_PCT;
+    return Math.floor(p / 100 * r / s + 1e-9) * s;
   }
 
   /* ---------- sjablonen (generator) ---------- */
@@ -699,7 +718,8 @@ var KR = (function () {
 
   return { VERSIE: VERSIE, SOORTEN: SOORTEN, VORMEN: VORMEN, INT: INT, MOD_KOL: MOD_KOL, MOD_STD: MOD_STD, OEF_KOL: OEF_KOL, OEF_STD: OEF_STD,
     modaliteiten: modaliteiten, oefeningen: oefeningen, soortVanFase: soortVanFase, normaliseer: normaliseer, waarschuwingen: waarschuwingen, rpe: rpe, lees: lees,
-    kop: kop, tekst: tekst, regels: regels, uittreksel: uittreksel, ergo: ergo, fitness: fitness, k1: k1, k2: k2, krachtTelling: krachtTelling };
+    kop: kop, tekst: tekst, regels: regels, uittreksel: uittreksel, ergo: ergo, fitness: fitness, k1: k1, k2: k2, krachtTelling: krachtTelling,
+    bibId: bibId, epley: epley, gewicht: gewicht, EPLEY_MIN: EPLEY_MIN, EPLEY_MAX: EPLEY_MAX, JEUGD_MAX_PCT: JEUGD_MAX_PCT };
 })();
 
 

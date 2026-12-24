@@ -449,3 +449,42 @@
   } catch (e) {}
 })();
 
+
+/* H5b (23/12/2026): YouTube ingebed zoals de helppagina (I2) – voor de uitleg bij krachtoefeningen (Mijn trainingen, trainersportaal).
+   KKYKC.ytId(link) → id van 11 tekens of ''. KKYKC.ytHtml(id, titel) → knop ▶; pas een tik laadt youtube-nocookie.com (vóór de tik geen enkele
+   verbinding met YouTube, ook geen miniatuur). Daaronder altijd "Open op YouTube" (terugval als de maker insluiten uitzette). */
+(function () {
+  if (!window.KKYKC) return;
+  var ID = /^[A-Za-z0-9_-]{11}$/;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>'"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]; }); }
+  KKYKC.ytId = function (s) {
+    s = String(s == null ? '' : s).trim(); if (ID.test(s)) return s;
+    var m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtube-nocookie\.com\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#\/].*)?$/);
+    return m ? m[1] : '';
+  };
+  KKYKC.ytHtml = function (id, titel) {
+    if (!ID.test(String(id || ''))) return '';
+    return '<div class="kkykc-yt"><button type="button" class="kkykc-yt-start" data-yt="' + id + '" data-titel="' + esc(titel) + '" aria-label="Video afspelen: ' + esc(titel) + '">' +
+      '<span class="kkykc-yt-d" aria-hidden="true">▶</span><span class="kkykc-yt-k">Afspelen · via YouTube</span></button></div>' +
+      '<a class="kkykc-yt-link" href="https://www.youtube.com/watch?v=' + id + '" target="_blank" rel="noopener">Open op YouTube</a>';
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('.kkykc-yt-start') : null; if (!b) return;
+    var id = b.getAttribute('data-yt'); if (!ID.test(id || '')) return; e.preventDefault();
+    var f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0&playsinline=1&modestbranding=1';
+    f.title = b.getAttribute('data-titel') || 'Video'; f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen'); f.setAttribute('allowfullscreen', '');
+    f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    var sp = b.parentNode; sp.textContent = ''; sp.appendChild(f);
+  });
+  try {
+    var s = document.createElement('style'); s.id = 'kkykcYtStijl';
+    s.textContent = '.kkykc-yt{position:relative;width:100%;max-width:560px;aspect-ratio:16/9;background:#1f2328;border-radius:10px;overflow:hidden;margin:6px 0 2px}' +
+      '.kkykc-yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}' +
+      '.kkykc-yt-start{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:14px Arial,sans-serif}' +
+      '.kkykc-yt-d{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#e8630a;font-size:22px;padding-left:4px;box-sizing:border-box}' +
+      '.kkykc-yt-start:focus-visible{outline:3px solid #e8630a;outline-offset:-3px}.kkykc-yt-link{font-size:13px}' +
+      '@media print{.kkykc-yt,.kkykc-yt-link{display:none!important}}';
+    (document.head || document.documentElement).appendChild(s);
+  } catch (e) {}
+})();
