@@ -575,14 +575,26 @@ function blokTesten(){
   dists.forEach(function(ds){
     var l = t.filter(function(x){ return x.dist === ds; }); if (!l.length) return;
     var pr = Math.min.apply(null, l.map(function(x){ return x.s; })), marge = ds === 200 ? 0.5 : 10;
-    h += '<div class="scroll"><table><thead><tr><th>' + (ds === 200 ? '200 m-test' : '2 km-test') + '</th><th>Tijd</th><th>t.o.v. vorige</th></tr></thead><tbody>' +
-      l.slice().reverse().map(function(x, i, a){ var v = a[i + 1], d = v ? x.s - v.s : null;
+    h += '<div class="scroll" id="mt-test-' + ds + '"><table><thead><tr><th>' + (ds === 200 ? '200 m-test' : '2 km-test') + '</th><th>Tijd</th><th>t.o.v. vorige</th><th>Fitheid die dag</th><th>Trainingen/week sinds vorige</th></tr></thead><tbody>' +
+      l.slice().reverse().map(function(x, i, a){ var v = a[i + 1], d = v ? x.s - v.s : null, tt = mtTestTraining(x, v);
         return '<tr><td>' + (x.maand ? MT_MAANDEN[+x.d.slice(5, 7) - 1] + ' ' + x.d.slice(0, 4) : dmy(x.d)) + '</td><td><b>' + (ds === 200 ? wft(x.s) : wfs(x.s)) + '</b>' + (x.s === pr && l.length > 1 ? ' <span class="pil p-ok">beste tijd</span>' : '') + '</td>' +
-          '<td>' + (d == null ? '<span class="mu">–</span>' : '<span class="pil ' + (d <= -marge ? 'p-ok' : d >= marge ? 'p-bad' : 'p-warn') + '">' + (d > 0 ? '+' : '−') + (ds === 200 ? fmt(Math.abs(d), 1) : Math.round(Math.abs(d))) + ' s</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+          '<td>' + (d == null ? '<span class="mu">–</span>' : '<span class="pil ' + (d <= -marge ? 'p-ok' : d >= marge ? 'p-bad' : 'p-warn') + '">' + (d > 0 ? '+' : '−') + (ds === 200 ? fmt(Math.abs(d), 1) : Math.round(Math.abs(d))) + ' s</span>') + '</td>' +
+          '<td>' + tt.ctl + '</td><td>' + tt.perW + '</td></tr>'; }).join('') + '</tbody></table></div>';
   });
   var l2 = t.filter(function(x){ return x.dist === 2000; }), last = l2[l2.length - 1];
   if (P.a_grens && last) h += '<p>' + (last.s <= P.a_grens ? 'Je laatste 2 km-tijd (' + wfs(last.s) + ') is <b>sneller dan de A-grens</b> van ' + wfs(P.a_grens) + '.' : 'Nog <b>' + Math.round(last.s - P.a_grens) + ' s</b> tot de A-grens van ' + wfs(P.a_grens) + ' (laatste tijd ' + wfs(last.s) + ').') + '</p>';
-  return h + '<p class="mu">Groen = sneller dan de vorige test (2 km: meer dan 10 s, 200 m: meer dan 0,5 s), rood = trager.</p>';
+  return h + '<p class="mu">Groen = sneller dan de vorige test (2 km: meer dan 10 s, 200 m: meer dan 0,5 s), rood = trager. <b>Fitheid die dag</b> = je fitheid op de testdag. <b>Trainingen/week</b> = alles wat je invulde (ook extra) tussen de vorige test en deze, per week: zo zie je wat je training opleverde. Een verband, geen garantie: rust, groei en de omstandigheden spelen ook mee.</p>';
+}
+/* L (27/12/2026): per test de fitheid op de testdag en het aantal ingevulde trainingen per week sinds de vorige test (enkel dit jaar: D.hist) */
+function mtTestTraining(x, v){
+  var J = typeof MT_J !== 'undefined' ? MT_J : null, uit = {ctl: '<span class="mu">–</span>', perW: '<span class="mu">–</span>'};
+  if (!J || x.maand || !x.d) return uit;
+  var dn = dnr(String(x.d).slice(0, 10)), r = J.reeks.filter(function(q){ return q.n === dn; })[0];
+  if (r) uit.ctl = fmt(r.ctl, 0);
+  var j0 = D.jaar ? Math.round(Date.UTC(Number(D.jaar), 0, 1) / 864e5) : null;
+  if (v && !v.maand && v.d && j0 != null){ var vn = dnr(String(v.d).slice(0, 10)), wk = (dn - vn) / 7;
+    if (vn >= j0 - 1 && wk >= 1) uit.perW = fmt(J.inv.filter(function(e){ return e.dn > vn && e.dn <= dn; }).length / wk, 1); }
+  return uit;
 }
 var MT_MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 function wedSeizoenen(){ var W = (D.prest || {}).wed; if (!W) return []; var s = {}; Object.keys(W.wed).forEach(function(c){ if (W.wed[c].s) s[W.wed[c].s] = 1; }); return Object.keys(s).map(Number).sort(function(a, b){ return b - a; }); }
@@ -605,17 +617,23 @@ function blokWedstrijden(){
     var last = null;
     h += '<div class="scroll"><table><thead><tr><th>Race</th><th>Ronde</th><th>Plaats</th><th>Tijd</th><th>Op winnaar</th></tr></thead><tbody>' + rij.map(function(r){
       var w = C[r.w] || {}, kop = '';
-      if (r.w !== last){ kop = '<tr><td colspan="5" style="background:var(--grijs);font-weight:bold">' + esc(w.plaats || w.reeks || r.w) + ' <span class="mu">· ' + esc(w.naam || '') + ' · ' + dmy(w.van) + '</span></td></tr>'; last = r.w; }
+      if (r.w !== last){ kop = '<tr><td colspan="5" style="background:var(--grijs);font-weight:bold">' + esc(w.plaats || w.reeks || r.w) + ' <span class="mu">· ' + esc(w.naam || '') + ' · ' + dmy(w.van) + '</span>' + mtWedVorm(w.van) + '</td></tr>'; last = r.w; }
       var st = r.st === 'DNS' ? 'niet gestart' : r.st === 'DNF' ? 'niet aangekomen' : r.st === 'DSQ' ? 'gediskwalificeerd' : r.st;
       return kop + '<tr><td>' + esc([r.boot && r.boot !== '-' ? r.boot : '', r.afst ? r.afst + ' m' : '', r.cat].filter(Boolean).join(' ')) + (r.ploeg.length ? '<div class="mu">met ' + esc(r.ploeg.join(', ')) + '</div>' : '') + (r.hist ? '<div class="mu">beste race</div>' : '') + '</td>' +
         '<td>' + esc(r.ronde) + '</td><td>' + (r.rank ? '<b>' + r.rank + '</b><span class="mu">/' + (r.nf || '?') + '</span>' : '–') + '</td><td>' + (r.t ? wft(r.t) : (st ? '<span class="mu">' + esc(st) + '</span>' : '–')) + '</td>' +
         '<td>' + (r.gap == null ? '<span class="mu">–</span>' : '<span class="pil ' + wheat(r.gap) + '">' + wpct(r.gap) + '</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-      '<p class="mu">Op winnaar = hoeveel trager dan de winnaar van die race (in %). Handicap, estafette en jeugdspelen krijgen geen percentage.</p>';
+      '<p class="mu">Op winnaar = hoeveel trager dan de winnaar van die race (in %). Handicap, estafette en jeugdspelen krijgen geen percentage. <b>Vorm</b> = fitheid − vermoeidheid op de (eerste) wedstrijddag: positief = fris aan de start, sterk negatief = vermoeid (enkel als je die periode je trainingen invulde).</p>';
   }
   var jg = W.jeugd.filter(vanS);
   if (jg.length) h += '<h3 style="font-size:15px">Jeugdspelen</h3><div class="scroll"><table><thead><tr><th>Wedstrijd</th><th>Plaats</th><th>Lopen</th><th>Parcours</th><th>Varen</th><th>Totaal</th></tr></thead><tbody>' +
     jg.map(function(y){ var w = C[y.w] || {}; return '<tr><td>' + esc(w.plaats || y.w) + ' <span class="mu">' + esc(y.cat) + '</span></td><td><b>' + (y.rank || '–') + '</b>/' + (y.n || '?') + '</td><td>' + (y.pl == null ? '–' : y.pl + ' pt') + '</td><td>' + (y.pp == null ? '–' : y.pp + ' pt') + '</td><td>' + (y.pv == null ? '–' : y.pv + ' pt') + (y.t100 ? ' <span class="mu">' + wft(y.t100) + '</span>' : '') + '</td><td>' + (y.tot == null ? '–' : y.tot + ' pt') + '</td></tr>'; }).join('') + '</tbody></table></div>';
   return h;
+}
+/* L (27/12/2026): vorm (TSB) op de wedstrijddag uit je eigen logboek; enkel binnen de periode van je jaarbeeld */
+function mtWedVorm(d){
+  var J = typeof MT_J !== 'undefined' ? MT_J : null; if (!J || !d) return '';
+  var dn = dnr(String(d).slice(0, 10)), r = J.reeks.filter(function(q){ return q.n === dn; })[0]; if (!r) return '';
+  var tt = tsbTxt(r.tsb); return ' <span class="pil ' + tt[0] + '" style="font-weight:normal" title="vorm op de wedstrijddag">vorm ' + fmt(r.tsb, 0) + ' · ' + tt[1] + '</span>';
 }
 function blokBoodschap(){
   var W = (D.prest || {}).wed; if (!W || !W.teksten.length) return '';
@@ -724,7 +742,7 @@ function jaarBeeld(){
     p.tss = p.fx === 'vrijwillig' ? 0 : (p.z.some(function(v){ return v; }) || p.lm) ? planTss(p) : 0;   /* 21/12: vrijwillig telt niet mee */
     p.rpeExp = p.duur > 0 && p.cat !== 'overig' ? rpeVanTssUur(p.tss / (p.duur / 60)) : null;
     return p; });
-  var inv = (D.hist || []).map(function(t){ return {d: t.d, dd: t.dd, soort: t.soort, afstand: t.afstand, tijd: t.tijd, rpe: t.rpe}; });
+  var inv = (D.hist || []).map(function(t){ return {d: t.d, dd: t.dd, soort: t.soort, afstand: t.afstand, tijd: t.tijd, rpe: t.rpe, gevoel: t.gevoel}; });   /* L: gevoel (api-v15-3) */
   var bew = D.logboek; D.logboek = inv; bereidLogboek(); D.logboek = bew;
   var actief = {}, perDag = {};
   inv.forEach(function(e){ e.dn = dnr(e.d); actief[maandag(e.dn)] = 1; (perDag[e.dn] = perDag[e.dn] || []).push(e); });
@@ -1313,6 +1331,212 @@ function mtKrProgressie(){
     return '<div class="kr-vlr"><span class="mu">' + esc(dmy(x.w).slice(0, 5)) + '</span><span class="kr-vlb"><i style="width:' + Math.round(x.vl / mx * 100) + '%"></i></span><span>' + (x.vl ? mtKrKg(x.vl) + ' kg' : (x.n ? 'eigen gewicht' : '–')) + '</span></div>'; }).join('') + '</div>';
   if (!h) h = '<p class="mu">Nog geen gegevens. Vul na een krachttraining je gewichten in (open de training → 📝 Mijn gewichten invullen), of doe een submaximale test.</p>';
   return mtKaart('krprog', 'Mijn progressie', h);
+}
+/* ---------- L (27/12/2026): Mijn trainingen – één rooster klikbare tegels zonder dubbels, Mijn jaar, Gepland en gedaan, klikbare tegels op subpagina's ----------
+   Home: Training invullen · mijlpalen · Nog in te vullen · Volgende training (kaart) · tegels, elk met één eigen kerngetal (de vroegere kaarten Status,
+   Vorige week en Laatste 2 km-test zitten nu in de tegels Vorm en status, Gepland en gedaan, Mijn testen).
+   Subpagina's: elke tegel (div.tegel[data-naar]) springt naar de tabel/grafiek erover en licht die even op (andere subpagina: "route:id").
+   Enkel eigen gegevens: jaarBeeld() (D.pj + D.hist; gevoel in D.hist sinds api-v15-3, ontbreekt het dan '–'). Berekeningen = die van B7/E1. */
+MT_ROUTES = { kalender: 'Kalender', laatste: 'Mijn laatste trainingen', vorm: 'Mijn vorm en status', compliance: 'Gepland en gedaan', jaar: 'Mijn jaar', testen: 'Mijn testen', kracht: 'Mijn kracht', wedstrijden: 'Mijn wedstrijden' };
+MT_ICONEN.jaar = '📊';
+var MT_L_ALLE = false;   /* weektabel: alle weken tonen */
+(function(){
+  var s = document.createElement('style');
+  s.textContent = '.tegel[data-naar]{cursor:pointer;position:relative;padding-right:18px}.tegel[data-naar]:hover{border-color:var(--or)}.tegel[data-naar]::after{content:"\u203A";position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--mu)}' +
+    '.tegel[data-naar]:focus-visible{outline:3px solid var(--or);outline-offset:2px}.tegel .v .pil{font-size:14px}' +
+    '.mt-flits{animation:mtFlits 1.8s ease-out}@keyframes mtFlits{0%{box-shadow:0 0 0 4px var(--or)}100%{box-shadow:0 0 0 0 rgba(0,0,0,0)}}' +
+    'tr.mt-vw td{font-weight:bold}.mt-gr{width:100%;height:auto}.mt-gr text{font-size:11px;fill:var(--mu)}.mt-gr .grid{stroke:var(--ln);stroke-width:1}' +
+    '.kkykc-tegel.met-ic>span .pil{font-size:12.5px}@media (prefers-reduced-motion:reduce){.mt-flits{animation:none;outline:3px solid var(--or)}}';
+  document.head.appendChild(s);
+  var naar = function(el){ var id = el.getAttribute('data-naar'); if (id) mtNaarDetail(id); };
+  document.addEventListener('click', function(e){ var t = e.target && e.target.closest ? e.target.closest('[data-naar]') : null; if (t) naar(t); });
+  document.addEventListener('keydown', function(e){ if (e.key !== 'Enter' && e.key !== ' ') return; var t = e.target && e.target.closest ? e.target.closest('[data-naar]') : null; if (t){ e.preventDefault(); naar(t); } });
+})();
+function mtNaarDetail(id){
+  var p = String(id).split(':');
+  if (p.length > 1 && window.KKYKC && KKYKC.sub && KKYKC.sub.route() !== p[0]){ KKYKC.sub.naar(p[0]); setTimeout(function(){ mtFlits(p[1]); }, 80); return; }
+  mtFlits(p[p.length - 1]);
+}
+function mtFlits(id){
+  var el = document.getElementById(id); if (!el) return;
+  try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { el.scrollIntoView(); }
+  el.classList.remove('mt-flits'); void el.offsetWidth; el.classList.add('mt-flits');
+}
+/* tegel op een subpagina: k = titel, v = waarde (html), f = toelichting (html), naar = id van het detail */
+function mtT(k, v, f, naar){ return '<div class="tegel" data-naar="' + esc(naar) + '" tabindex="0" role="button"><div class="k">' + esc(k) + '</div><div class="v">' + v + '</div><div class="f">' + (f || '') + '</div></div>'; }
+function mtUur(m){ if (!m) return '–'; m = Math.round(m); return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
+function mtPctPil(q){ return q == null || !isFinite(q) ? '<span class="pil p-grijs">–</span>' : '<span class="pil ' + (q >= 0.8 && q <= 1.2 ? 'p-ok' : q >= 0.5 && q <= 1.5 ? 'p-warn' : 'p-bad') + '">' + Math.round(q * 100) + ' %</span>'; }
+function mtGem(l){ l = l.filter(function(v){ return v != null && isFinite(v); }); return l.length ? somV(l) / l.length : null; }
+
+/* ---- home ---- */
+function mtLTegel(r, kern){ var ic = MT_ICONEN[r];
+  return '<a class="kkykc-tegel' + (ic ? ' met-ic' : '') + '" href="#' + r + '" data-sub="' + r + '">' + (ic ? '<i aria-hidden="true">' + esc(ic) + '</i>' : '') + '<b>' + esc(MT_ROUTES[r]) + '</b>' + (kern ? '<span>' + kern + '</span>' : '') + '</a>'; }
+function mtLKern(){
+  var J = MT_J, k = {}, oud = mtTegelKern();
+  Object.keys(oud).forEach(function(r){ k[r] = esc(oud[r] || ''); });
+  /* Vorm en status: de status (vroeger aparte kaart) + fitheid */
+  if (J){ var st = statusVan(J.status); k.vorm = '<span class="pil ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[0] !== 'p-grijs' ? ' · fitheid ' + fmt(J.ctl, 0) : ''); }
+  /* Gepland en gedaan: vorige week (vroeger aparte kaart) */
+  var o = mtVorigeWeek(), w = 'W' + isoWeek(o.w);
+  k.compliance = o.leeg ? w + ': niets gepland' : !o.gelogd ? '<span class="pil p-grijs">' + w + ' niets ingevuld</span>' : complPilM(o.compl) + ' ' + w + ': ' + o.u + ' van ' + o.b;
+  /* Mijn jaar */
+  if (J){ var n = J.inv.length, mi = somV(J.inv.map(function(e){ return e.min || 0; })); k.jaar = n ? n + (n === 1 ? ' training' : ' trainingen') + ' · ' + Math.round(mi / 60) + ' u' : 'nog niets ingevuld'; }
+  else k.jaar = 'nog geen gegevens';
+  /* Mijn testen: laatste 2 km-tijd (vroeger aparte kaart) */
+  var P = D.prest || {}, l = (P.testen || []).filter(function(x){ return x.dist === 2000; });
+  if (l.length){ var x = l[l.length - 1], v = l[l.length - 2], d = v ? x.s - v.s : null;
+    k.testen = '2 km ' + wfs(x.s) + (d == null ? '' : ' <span class="pil ' + (d <= -10 ? 'p-ok' : d >= 10 ? 'p-bad' : 'p-warn') + '">' + (d > 0 ? '+' : '−') + Math.round(Math.abs(d)) + ' s</span>'); }
+  return k;
+}
+mtHome = function(){
+  var k = mtLKern();
+  return mtInvulKnop() + mtMijlpalen() + mtHomeInvullen() + mtHomeVolgende() +
+    '<nav class="kkykc-tegels" aria-label="Mijn gegevens">' + Object.keys(MT_ROUTES).map(function(r){ return mtLTegel(r, k[r]); }).join('') + '</nav>' + mtVoet();
+};
+
+/* ---- subpagina's ---- */
+var mtLSubOud = mtSub;
+mtSub = function(r){
+  var J = MT_J, b = null;
+  if (r === 'jaar') b = mtJaar(J);
+  else if (r === 'compliance' && J) b = mtGepland(J);
+  else if (r === 'vorm' && J) b = mtLVorm(J);
+  if (b == null) return mtLSubOud(r);
+  return KKYKC.sub.kop(r) + b + mtVoet();
+};
+
+/* Vorm en status: tegels zonder herhaling (de status zelf staat op de home-tegel en in de tekst eronder) */
+function mtLVorm(J){
+  var s = J.status, st = statusVan(s), tt = tsbTxt(J.tsb), h = '<div class="tegels">' +
+    mtT('Fitheid', fmt(J.ctl, 0), 'gemiddelde belasting 6 weken', 'mijnvorm') +
+    mtT('Vermoeidheid', fmt(J.atl, 0), 'gemiddelde belasting 1 week', 'mijnvorm') +
+    mtT('Vorm vandaag', '<span class="pil ' + tt[0] + '">' + fmt(J.tsb, 0) + ' · ' + esc(tt[1]) + '</span>', 'fitheid − vermoeidheid', 'mijnvorm') +
+    (s.st === 'leeg' || s.st === 'kort' ? '' : mtT('Fitheid in 4 weken', verschilT(s), 'van ' + fmt(s.toen, 0) + ' (' + ddmm(s.van) + ') naar ' + fmt(s.nu, 0), 'mt-status')) + '</div>';
+  var t = s.st === 'leeg' || s.st === 'kort' ? st[2] : st[2] + ' Ze ging van ' + fmt(s.toen, 0) + ' (' + ddmm(s.van) + ') naar ' + fmt(s.nu, 0) + ' (gisteren).' + (s.st === 'af' ? ' Na een rustweek, bij ziekte of vlak voor een wedstrijd is dat normaal.' : '');
+  h += '<h2 id="mt-status">Mijn trainingsstatus</h2><div class="dag" style="border-left:4px solid var(--' + st[3] + ')"><span class="pil ' + st[0] + '" style="font-size:14px">' + esc(st[1]) + '</span> ' + esc(t) + '</div>';
+  var bs = blokStatus(J), i = bs.indexOf('<details class="ex">'), j = bs.indexOf('<h2>Vooruitzicht</h2>');
+  if (i >= 0 && j > i) h += bs.slice(i, j);   /* uitleg "Wat betekent dit?" van de status */
+  var vo = blokVooruit(J).replace('<div class="dag">', '<div class="dag" id="mt-vooruit">').replace(/<div class="tegel">/g, '<div class="tegel" data-naar="mt-vooruit" tabindex="0" role="button">');
+  return h + vo + blokPmc(J).replace(/<p>Vorm vandaag:[\s\S]*?<\/p>/, '');
+}
+
+/* Gepland en gedaan (vroeger Mijn compliance): tegels, weektabel met uren en km, grafieken belasting en zwaarte */
+function mtWeekRijen(J){
+  var vand = J.vand, ma = function(n){ return n - wdag(n); }, uit = {};
+  Object.keys(J.W).forEach(function(k){ var o = J.W[k], w = o.w;
+    var pl = J.pl.filter(function(p){ return ma(p.dn) === w && p.s !== 'n' && p.fx !== 'vrijwillig' && (p.dn < vand || (p.dn === vand && J.kp.some(function(r){ return r.p === p && r.st === 'u'; }))); });
+    var iw = J.inv.filter(function(e){ return ma(e.dn) === w; });
+    uit[w] = { pMin: somV(pl.map(function(p){ return p.duur || 0; })), pKm: somV(pl.map(function(p){ return p.cat === 'water' ? (p.km || 0) : 0; })),
+      uMin: somV(iw.map(function(e){ return e.min || 0; })), uKm: somV(iw.map(function(e){ return e.cat === 'water' && e.kmOk && e.km ? e.km : 0; })) }; });
+  return uit;
+}
+function mtGepland(J){
+  var C = J.compl, hw = J.vand - wdag(J.vand), X = mtWeekRijen(J);
+  var ws = Object.keys(J.W).map(Number).filter(function(w){ return w <= hw; }).sort(function(a, b){ return b - a; });
+  var l4 = ws.filter(function(w){ return w >= hw - 28 && w < hw; }).map(function(w){ return J.W[w]; }).filter(function(o){ return o.gelogd; });
+  var tp4 = somV(l4.map(function(o){ return o.tp; })), tu4 = somV(l4.map(function(o){ return o.tu; })), dr4 = mtGem(l4.map(function(o){ return o.dr; }));
+  var h = '<p class="mu">Hoeveel van de geplande trainingen van je groep je deed, hoe lang en hoe zwaar.</p><div class="tegels">' +
+    mtT('Laatste 4 weken', complPilM(C.vier), C.u4 + ' van ' + C.b4 + ' gedaan', 'mt-weken') +
+    mtT('Seizoen ' + (D.jaar || ''), complPilM(C.seizoen), C.u + ' van ' + C.b + ' gedaan', 'mt-weken') +
+    mtT('Belasting 4 weken', mtPctPil(tp4 ? tu4 / tp4 : null), 'van het plan (' + fmt(tu4, 0) + ' / ' + fmt(tp4, 0) + ')', 'mt-gr-bel') +
+    mtT('Zwaarte 4 weken', dr4 == null ? '<span class="pil p-grijs">–</span>' : dRpePil(dr4), 'je RPE t.o.v. de verwachte RPE', 'mt-gr-rpe') + '</div>';
+  /* weektabel */
+  var toon = MT_L_ALLE ? ws : ws.slice(0, 8);
+  if (ws.length) h += '<h2>Per week</h2><div class="scroll" id="mt-weken"><table><thead><tr><th>Week</th><th>Gedaan</th><th>Compliance</th><th>Uren gepland / gedaan</th><th>km gepland / gedaan</th><th>Belasting</th><th>Zwaarte (RPE) t.o.v. plan</th></tr></thead><tbody>' +
+    toon.map(function(w){ var o = J.W[w], x = X[w] || {}, q = o.tp ? o.tu / o.tp : null, noot = [];
+      if (o.tc) noot.push(o.tc + ' te controleren'); if (o.nGeschrapt) noot.push(o.nGeschrapt + ' niet doorgegaan');
+      return '<tr id="mt-w-' + w + '"' + (w === hw - 7 ? ' class="mt-vw"' : '') + '><td>W' + isoWeek(w) + ' <span class="mu">' + ddmm(w) + '</span>' + (w === hw ? ' <span class="mu">(lopend)</span>' : w === hw - 7 ? ' <span class="mu">(vorige)</span>' : '') + '</td>' +
+        '<td>' + (o.gelogd ? o.u + ' van ' + o.b + (o.ex ? ' <span class="mu">+ ' + o.ex + ' extra</span>' : '') : '<span class="pil p-grijs">niet gelogd</span>') + (noot.length ? '<div class="mu">' + esc(noot.join(' · ')) + '</div>' : '') + '</td>' +
+        '<td>' + (o.gelogd ? complPilM(o.compl, o.u + ' / (' + o.u + ' + ' + o.g + ')') : '–') + '</td>' +
+        '<td>' + mtUur(x.pMin) + ' / ' + (o.gelogd ? mtUur(x.uMin) : '–') + '</td>' +
+        '<td>' + (x.pKm ? fmt(x.pKm, 0) : '–') + ' / ' + (o.gelogd && x.uKm ? fmt(x.uKm, 1) : '–') + '</td>' +
+        '<td>' + (!o.gelogd || q == null ? '<span class="mu">–</span>' : mtPctPil(q)) + '</td>' +
+        '<td>' + (o.dr == null ? '<span class="mu">–</span>' : dRpePil(o.dr)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+    (ws.length > 8 ? '<p><button type="button" class="knop" style="background:var(--kaart);color:inherit;border:1px solid var(--ln)" onclick="MT_L_ALLE=!MT_L_ALLE;mtToon(\'compliance\')">' + (MT_L_ALLE ? 'Enkel de laatste 8 weken' : 'Alle ' + ws.length + ' weken tonen') + '</button></p>' : '');
+  /* grafieken: laatste 16 weken */
+  var gw = ws.slice(0, 16).reverse();
+  if (gw.length >= 2){
+    h += '<h2 id="mt-gr-bel">Belasting per week: gepland en gedaan</h2>' + mtGrBel(J, gw, hw) +
+      '<div class="legende"><span><i style="background:var(--grijs);border:1px solid var(--mu)"></i>gepland</span><span><i style="background:var(--ctl)"></i>gedaan (ook extra trainingen)</span></div>';
+    h += '<h2 id="mt-gr-rpe">Zwaarte t.o.v. het plan</h2>' + mtGrRpe(J, gw, hw) +
+      '<p class="mu">Per week: je gemelde RPE min de verwachte RPE van de geplande trainingen. In de groene band (±' + fmt(T().delta_rpe, 1) + ') voelde het zoals gepland; erboven zwaarder, eronder lichter. Telkens zwaarder? Zeg het aan je trainer.</p>';
+  }
+  var bc = blokCompliance(J), i = bc.indexOf('<details class="ex">');
+  return h + (i >= 0 ? bc.slice(i) : '');
+}
+function mtGrBel(J, gw, hw){
+  var W = 640, H = 190, ml = 34, mr = 8, mt = 10, mb = 22, iw = W - ml - mr, ih = H - mt - mb, n = gw.length, bw = iw / n;
+  var max = Math.max.apply(null, [10].concat(gw.map(function(w){ return Math.max(J.W[w].tp || 0, J.W[w].tu || 0); }))) * 1.1;
+  var y = function(v){ return mt + ih - v / max * ih; }, f = function(v){ return v.toFixed(1); };
+  var s = '<div class="scroll"><svg class="mt-gr" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Belasting per week, gepland en gedaan">';
+  [0, .5, 1].forEach(function(q){ var v = max * q; s += '<line class="grid" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + f(y(v)) + '" y2="' + f(y(v)) + '"/><text x="' + (ml - 4) + '" y="' + f(y(v) + 4) + '" text-anchor="end">' + Math.round(v) + '</text>'; });
+  gw.forEach(function(w, i){ var o = J.W[w], x0 = ml + i * bw, b = Math.max(3, bw * 0.36), lopend = w === hw;
+    s += '<g><title>W' + isoWeek(w) + (lopend ? ' (lopend)' : '') + ': gepland ' + fmt(o.tp, 0) + ' · gedaan ' + (o.gelogd ? fmt(o.tu, 0) : 'niet gelogd') + '</title>' +
+      '<rect x="' + f(x0 + bw * 0.12) + '" y="' + f(y(o.tp || 0)) + '" width="' + f(b) + '" height="' + f(mt + ih - y(o.tp || 0)) + '" fill="var(--grijs)" stroke="var(--mu)" stroke-width=".8"/>' +
+      (o.gelogd ? '<rect x="' + f(x0 + bw * 0.12 + b + 1) + '" y="' + f(y(o.tu || 0)) + '" width="' + f(b) + '" height="' + f(mt + ih - y(o.tu || 0)) + '" fill="var(--ctl)"' + (lopend ? ' opacity=".55"' : '') + '/>' : '') + '</g>';
+    if (n <= 10 || i % 2 === 0) s += '<text x="' + f(x0 + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">W' + isoWeek(w) + '</text>'; });
+  return s + '</svg></div>';
+}
+function mtGrRpe(J, gw, hw){
+  var W = 640, H = 170, ml = 34, mr = 8, mt = 10, mb = 22, iw = W - ml - mr, ih = H - mt - mb, n = gw.length, bw = iw / n, g = T().delta_rpe || 1;
+  var vals = gw.map(function(w){ return J.W[w].gelogd ? J.W[w].dr : null; });
+  var m = Math.max.apply(null, [g * 2, 3].concat(vals.filter(function(v){ return v != null; }).map(Math.abs))) * 1.15;
+  var y = function(v){ return mt + ih / 2 - v / m * (ih / 2); }, f = function(v){ return v.toFixed(1); };
+  var s = '<div class="scroll"><svg class="mt-gr" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Zwaarte per week t.o.v. het plan">';
+  s += '<rect x="' + ml + '" y="' + f(y(g)) + '" width="' + iw + '" height="' + f(y(-g) - y(g)) + '" fill="var(--ok-bg)" opacity=".7"/>';
+  [m, 0, -m].forEach(function(v){ s += '<line class="grid" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + f(y(v)) + '" y2="' + f(y(v)) + '"/><text x="' + (ml - 4) + '" y="' + f(y(v) + 4) + '" text-anchor="end">' + (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), 1) + '</text>'; });
+  var pts = [];
+  gw.forEach(function(w, i){ var v = vals[i], cx = ml + i * bw + bw / 2;
+    if (v != null){ pts.push(f(cx) + ',' + f(y(v)));
+      s += '<circle cx="' + f(cx) + '" cy="' + f(y(v)) + '" r="4.5" fill="' + (v >= g ? 'var(--warn)' : v <= -g ? 'var(--mu)' : 'var(--ok)') + '"><title>W' + isoWeek(w) + ': ' + (v > 0 ? '+' : '') + fmt(v, 1) + ' RPE t.o.v. plan</title></circle>'; }
+    if (n <= 10 || i % 2 === 0) s += '<text x="' + f(cx) + '" y="' + (H - 6) + '" text-anchor="middle">W' + isoWeek(w) + '</text>'; });
+  if (pts.length > 1) s = s.replace('<circle', '<polyline fill="none" stroke="var(--mu)" stroke-width="1" stroke-dasharray="3 3" points="' + pts.join(' ') + '"/><circle');
+  if (!pts.length) return '<p class="mu">Nog geen weken met RPE bij geplande trainingen.</p>';
+  return s + '</svg></div>';
+}
+
+/* Mijn jaar: jaartotalen per maand en per soort training (zelfde opbouw als de jaartotalen op het dashboard) */
+function mtJaar(J){
+  if (!J) return '<p class="mu">Nog geen jaargegevens: die verschijnen zodra je groep een jaarplanning heeft en je trainingen invult.</p>';
+  var j = Number(D.jaar) || new Date(J.vand * 864e5).getUTCFullYear(), vand = J.vand, MND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+  var huidigJ = new Date(vand * 864e5).getUTCFullYear(), mmax = j < huidigJ ? 12 : new Date(vand * 864e5).getUTCMonth() + 1;
+  var dag = function(m, d){ return Math.round(Date.UTC(j, m, d) / 864e5); };
+  var agg = function(van, tot){
+    var iv = J.inv.filter(function(e){ return e.dn >= van && e.dn <= tot; }), kp = J.kp.filter(function(r){ return r.dn >= van && r.dn <= tot; });
+    var pl = J.pl.filter(function(p){ return p.dn >= van && p.dn <= tot && p.s !== 'n' && (p.dn < vand || kp.some(function(r){ return r.p === p && r.st === 'u'; })); });
+    var u = kp.filter(function(r){ return r.st === 'u'; }).length, g = kp.filter(function(r){ return r.st === 'g'; }).length;
+    return { n: iv.length, water: iv.filter(function(e){ return e.cat === 'water'; }).length, land: iv.filter(function(e){ return e.cat === 'land'; }).length,
+      min: somV(iv.map(function(e){ return e.min || 0; })), km: somV(iv.map(function(e){ return e.cat === 'water' && e.kmOk && e.km ? e.km : 0; })),
+      load: somV(iv.map(function(e){ return e.load || 0; })), plLoad: somV(pl.map(function(p){ return p.tss || 0; })), u: u, g: g, compl: u + g ? u / (u + g) : null,
+      extra: iv.filter(function(e){ return e.extra; }).length, gevoel: mtGem(iv.map(function(e){ return e.gevoelN; })), rpe: mtGem(iv.map(function(e){ return e.rpeN; })), inv: iv };
+  };
+  var rijen = []; for (var m = 0; m < mmax; m++) rijen.push([MND[m], agg(dag(m, 1), dag(m + 1, 1) - 1)]);
+  var tot = agg(dag(0, 1), dag(12, 1) - 1);
+  var wk = Object.keys(J.W).map(function(k){ return J.W[k]; }), wkG = wk.filter(function(o){ return o.gelogd; }).length;
+  var h = '<div class="tegels">' +
+    mtT('Trainingen ' + j, String(tot.n), 'water ' + tot.water + ' · land ' + tot.land, 'mt-jaar-maand') +
+    mtT('Uren', mtUur(tot.min), 'alle ingevulde tijd', 'mt-jaar-maand') +
+    mtT('km op het water', tot.km ? fmt(tot.km, 0) : '–', 'per soort training hieronder', 'mt-jaar-soort') +
+    mtT('Extra trainingen', String(tot.extra), 'niet gepland, wel ingevuld', 'mt-jaar-soort') +
+    mtT('Weken ingevuld', wkG + '/' + wk.length, 'weken met planning waarin je iets invulde', 'compliance:mt-weken') +
+    (tot.gevoel != null ? mtT('Gevoel', fmt(tot.gevoel, 1) + ' <span class="mu" style="font-size:13px">/ 5</span>', 'gemiddeld, ' + j, 'mt-jaar-maand') : '') + '</div>';
+  var r = function(l, a, tt){ var c = tt ? 'b' : 'span';
+    return '<tr' + (tt ? ' style="font-weight:bold;border-top:2px solid var(--ln)"' : '') + '><td>' + esc(l) + '</td><td>' + (a.n ? a.n + ' <span class="mu">(' + a.water + ' / ' + a.land + ')</span>' : '–') + '</td><td>' + (a.n ? mtUur(a.min) : '–') + '</td><td>' + (a.km ? fmt(a.km, 0) : '–') + '</td>' +
+      '<td>' + (a.n || a.plLoad ? fmt(a.load, 0) + ' <span class="mu">/ ' + fmt(a.plLoad, 0) + '</span>' : '–') + '</td><td>' + (a.u + a.g ? complPilM(a.compl, a.u + ' van ' + (a.u + a.g) + ' gedaan') : '–') + '</td>' +
+      '<td>' + fmt(a.gevoel, 1) + '</td><td>' + fmt(a.rpe, 1) + '</td></tr>'; };
+  h += '<h2>Per maand</h2><div class="scroll" id="mt-jaar-maand"><table><thead><tr><th>Maand</th><th>Trainingen <span class="mu">(water / land)</span></th><th>Uren</th><th>km water</th><th>Belasting gedaan / gepland</th><th>Compliance</th><th>Gevoel</th><th>RPE</th></tr></thead><tbody>' +
+    rijen.slice().reverse().map(function(x){ return r(x[0], x[1]); }).join('') + r('Totaal ' + j, tot, true) + '</tbody></table></div>';
+  var ps = {};
+  tot.inv.forEach(function(e){ var k = String(e.soort || (e.cat === 'water' ? 'kayak' : e.cat || 'andere')).trim(), key = k.toLowerCase(), o = ps[key] = ps[key] || { k: k.charAt(0).toUpperCase() + k.slice(1), n: 0, min: 0, km: 0 };
+    o.n++; o.min += e.min || 0; o.km += e.cat === 'water' && e.kmOk && e.km ? e.km : 0; });
+  var L = Object.keys(ps).map(function(k){ return ps[k]; }).sort(function(a, b){ return b.n - a.n; });
+  if (L.length) h += '<h2>Per soort training</h2><div class="scroll" id="mt-jaar-soort"><table><thead><tr><th>Soort</th><th>Trainingen</th><th>Uren</th><th>km</th></tr></thead><tbody>' +
+    L.map(function(o){ return '<tr><td>' + esc(o.k) + '</td><td>' + o.n + '</td><td>' + mtUur(o.min) + '</td><td>' + (o.km ? fmt(o.km, 0) : '–') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  return h + '<details class="ex"><summary>Hoe wordt dit berekend?</summary><ul>' +
+    '<li>T.e.m. vandaag, enkel wat je zelf invulde in je logboek (ook extra trainingen). Geplande trainingen van vandaag tellen pas mee zodra je ze invulde.</li>' +
+    '<li><b style="display:inline">Belasting</b> = duur × hoe zwaar je de training vond (RPE), zoals bij Mijn vorm. Gepland = de belasting van het schema van je groep.</li>' +
+    '<li><b style="display:inline">Compliance</b> = gedaan / (gedaan + gemist), zoals bij Gepland en gedaan. <b style="display:inline">Gevoel</b>: gemiddelde op 5 (5 = super). <b style="display:inline">RPE</b>: gemiddelde van wat je invulde (0–10).</li>' +
+    '<li><b style="display:inline">km</b>: enkel watertrainingen met een geldige afstand.</li></ul></details>';
 }
 
 /* ---------- laden: v8 (11/11/2026) eerst de laatst geladen gegevens, dan de nieuwe op de achtergrond ----------

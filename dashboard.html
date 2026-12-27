@@ -3315,7 +3315,7 @@ function appOpmSporter(naam){
   var l = document.createElement("p"); l.className = "muted"; l.textContent = "Laden…"; d.appendChild(l);
   var na = app.querySelector(".tiles"); if (na && na.parentNode) na.parentNode.insertBefore(d, na.nextSibling); else app.appendChild(d);
   gs("getOpmerkingen").then(function(r){
-    if (ROUTE !== "sporter-" + naam || !d.isConnected) return;
+    if (lspBasis(ROUTE) !== "sporter-" + naam || !d.isConnected) return;   /* L: ook op een subpagina van de sporter */
     var it = ((r && r.items) || []).filter(function(i){ return i.sp && i.n === naam; }).sort(function(a, b){ return String(b.d).localeCompare(String(a.d)); });
     d.removeChild(l);
     if (!it.length){ var g = document.createElement("p"); g.className = "muted"; g.textContent = "Geen opmerkingen van " + naam + " in de laatste 21 dagen."; d.appendChild(g); return; }
@@ -3341,7 +3341,7 @@ function appNotSporter(naam){
   var na = document.getElementById("opmSporter") || app.querySelector(".tiles");
   if (na && na.parentNode) na.parentNode.insertBefore(d, na.nextSibling); else app.appendChild(d);
   gs("getNotities").then(function(r){
-    if (ROUTE !== "sporter-" + naam || !d.isConnected) return;
+    if (lspBasis(ROUTE) !== "sporter-" + naam || !d.isConnected) return;   /* L: ook op een subpagina van de sporter */
     var it = (r || []).filter(function(n){ return n.sp === naam; }).sort(function(a, b){ return (a.klaar ? 1 : 0) - (b.klaar ? 1 : 0) || String(b.tijd).localeCompare(String(a.tijd)); });
     d.removeChild(l);
     if (!it.length){ var g = document.createElement("p"); g.className = "muted"; g.textContent = "Geen notities over " + naam + ". Een notitie over een sporter schrijf je in het trainersportaal (Notitie → Over sporter)."; d.appendChild(g); return; }
@@ -3657,6 +3657,137 @@ function beheerOpen(w){ if (w === "toegang") toegangDialoog(); else if (w === "l
     KKYKC.rollen().then(function(r){ if (r.indexOf("hoofdtrainer") >= 0) beheerOpen(w); }, function(){}); };
   KKYKC.opAanmelden(probeer); if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", probeer); else setTimeout(probeer, 0);
 })();
+
+/* ---------- L (27/12/2026): sporterpagina (dashboard en Mijn groepen) in klikbare tegels i.p.v. één lange pagina ----------
+   Route #sporter-<naam> = home van de sporter: kop, de 8 bestaande kerntegels (elk klikbaar → subpagina) + tegels voor de overige blokken.
+   Subpagina = #sporter-<naam>/<blok>; knop "← <naam>", Esc en de terugknop gaan terug naar de home van de sporter. De blokken zelf zijn die van de bevroren
+   pagina (renderSporter, ongewijzigde berekening); ze worden na het tekenen per titel (h3) in secties verdeeld. Enkel weergave: geen nieuwe gegevens of aanroepen. */
+var LSP = { naam: "", sub: "", wissel: false, vanHomeSp: false };
+var LSP_SUBS = { opm: "Opmerkingen en notities", vorm: "Vorm en vooruitzicht", gepland: "Gepland en gedaan", kalender: "Kalender", laatste: "Laatste trainingen", jaar: "Jaartotalen", testen: "Testen", wed: "Wedstrijden", controle: "Te controleren" };
+var LSP_IC = { opm: "💬", vorm: "📈", gepland: "✅", kalender: "📅", laatste: "📝", jaar: "📊", testen: "⏱️", wed: "🏆", controle: "⚠️" };
+function lspDeel(h){ var m = /^(sporter-[^\/]+)(?:\/([a-z]+))?$/.exec(h || ""); return m ? { basis: m[1], sub: m[2] && LSP_SUBS[m[2]] ? m[2] : "" } : null; }
+function lspBasis(h){ var d = lspDeel(h); return d ? d.basis : h; }
+(function(){
+  var st = document.createElement("style");
+  st.textContent = "a.lsp-t{display:block;color:inherit;text-decoration:none;cursor:pointer}a.lsp-t:hover{border-color:var(--or)}a.lsp-t:focus-visible{outline:3px solid var(--or);outline-offset:2px}" +
+    ".lsp-naar{display:block;margin-top:4px;font-size:12px;font-weight:bold;color:var(--or)}.lsp-t.lsp-x .v{font-size:17px}.lsp-t.lsp-x .k{font-size:13px;font-weight:bold;color:inherit}" +
+    ".lsp-sec>h3:first-child{margin-top:6px}";
+  document.head.appendChild(st);
+})();
+var lspTrMag = appTrMag;
+appTrMag = function(h){ return lspTrMag(lspBasis(h)); };
+var lspTitel = e3Titel;
+e3Titel = function(h){ return lspTitel(lspBasis(h)); };
+var lspTabs = tabs;
+tabs = function(){ var r = ROUTE; ROUTE = lspBasis(r); try { lspTabs(); } finally { if (ROUTE === lspBasis(r)) ROUTE = r; } };
+var lspGa = ga;
+ga = function(k){
+  var a = lspDeel(ROUTE), n = lspDeel(k || ""), zelfde = !!(a && n && a.basis === n.basis), v = E3.vanHome;
+  if (zelfde && !a.sub && n.sub) LSP.vanHomeSp = true; else if (!zelfde) LSP.vanHomeSp = false;
+  LSP.wissel = zelfde && !!document.querySelector("#app [data-lsp-home]");
+  var r = lspGa(k); if (zelfde) E3.vanHome = v; return r;
+};
+function lspTerug(){ var d = lspDeel(ROUTE); if (!d) return; if (LSP.vanHomeSp){ LSP.vanHomeSp = false; history.back(); } else ga(d.basis); }
+function lspSoort(t){
+  t = String(t || "").trim();
+  if (/^(Fitheid, vermoeidheid|Vooruitzicht)/.test(t)) return "vorm";
+  if (/^Testen/.test(t)) return "testen";
+  if (/^Wedstrijden/.test(t)) return "wed";
+  if (/^(Ervaren zwaarte|Weekbelasting|Weekoverzicht)/.test(t)) return "gepland";
+  if (/^Kalender/.test(t)) return "kalender";
+  if (/^(Laatste trainingen|Opmerkingen zonder)/.test(t)) return "laatste";
+  if (/^Jaartotalen/.test(t)) return "jaar";
+  if (/^Te controleren/.test(t)) return "controle";
+  return null;
+}
+var LSP_TEGEL = [[/^Fitheid/, "vorm"], [/^Vermoeidheid/, "vorm"], [/^Vorm/, "vorm"], [/^Compliance/, "gepland"], [/^Trainingen/, "laatste"], [/^Belasting/, "gepland"], [/^RPE/, "gepland"], [/^Weken gelogd/, "kalender"]];
+function lspBouw(naam){
+  var app = document.getElementById("app"); if (!app || app.querySelector("[data-lsp-home]")) return;
+  var basis = "#sporter-" + naam, secs = {}, cur = null;
+  var home = document.createElement("div"); home.setAttribute("data-lsp-home", "1");
+  Object.keys(LSP_SUBS).forEach(function(k){ var s = document.createElement("section"); s.className = "lsp-sec"; s.setAttribute("data-lsp", k); s.hidden = true; secs[k] = s; });
+  var kop3 = app.querySelector(".kkykc-sub-kop");
+  Array.prototype.slice.call(app.children).forEach(function(el){
+    if (el === kop3) return;
+    if (el.id === "opmSporter" || el.id === "notSporter"){ secs.opm.appendChild(el); return; }
+    if (el.tagName === "H3"){ var s = lspSoort(el.textContent); if (s) cur = s; }
+    (cur ? secs[cur] : home).appendChild(el);
+  });
+  /* titel "naam · groep X" van de bevroren pagina in de kop zetten (stond er anders dubbel) */
+  var h2 = home.querySelector("h2"); LSP.titel = h2 ? h2.textContent : naam; if (h2) h2.remove();
+  /* kerntegels → klikbaar */
+  var tl = home.querySelector(".tiles");
+  if (tl) Array.prototype.slice.call(tl.querySelectorAll(".tile")).forEach(function(t){
+    var k = (t.querySelector(".k") || {}).textContent || "", m = LSP_TEGEL.filter(function(x){ return x[0].test(k); })[0], sub = m ? m[1] : null; if (!sub) return;
+    var a = document.createElement("a"); a.className = t.className + " lsp-t"; a.href = basis + "/" + sub; a.innerHTML = t.innerHTML + "<span class='lsp-naar'>" + esc(LSP_SUBS[sub]) + " ›</span>";
+    t.parentNode.replaceChild(a, t);
+  });
+  /* tegels voor de blokken zonder kerntegel, met een eigen gegeven (geen herhaling van de kerntegels) */
+  var x = S.afgeleid.sp[naam] || {}, pv = null; try { pv = S.prest ? prestatiesVan(naam) : null; } catch (e) { pv = null; }
+  var l2 = pv ? pv.testen.filter(function(q){ return q.dist === 2000; }).slice(-1)[0] : null;
+  var nRace = pv ? pv.races.filter(function(r){ return new Date(r.dn * 864e5).getUTCFullYear() === S.jaar; }).length : 0;
+  var nTc = S.afgeleid.controle.filter(function(c){ return c.sporter === naam; }).length;
+  var extra = [
+    ["opm", "laden…"],
+    ["jaar", "per maand en per soort training"],
+    ["testen", l2 ? "laatste 2 km " + fsec(l2.s) + " (" + ddmm(l2.dn) + ")" : "nog geen 2 km-test"],
+    ["wed", nRace ? nRace + (nRace === 1 ? " race" : " races") + " in " + S.jaar : "geen races in " + S.jaar],
+    ["controle", nTc ? nTc + " invoer(en) na te kijken" : ""]
+  ].filter(function(e){ return e[1] && secs[e[0]].children.length; });
+  if (!tl){ tl = document.createElement("div"); tl.className = "tiles"; home.appendChild(tl); }
+  extra.forEach(function(e){ var a = document.createElement("a"); a.className = "tile lsp-t lsp-x"; a.href = basis + "/" + e[0]; a.setAttribute("data-lsp-t", e[0]);
+    a.innerHTML = "<div class='k'>" + LSP_IC[e[0]] + " " + esc(LSP_SUBS[e[0]]) + "</div><div class='f'>" + esc(e[1]) + "</div><span class='lsp-naar'>Openen ›</span>"; tl.appendChild(a); });
+  /* opmerkingen/notities laden apart: tegeltekst bijwerken zodra ze er zijn */
+  var opmT = tl.querySelector("[data-lsp-t=opm] .f"), werk = function(){
+    if (!opmT) return; var o = secs.opm.querySelector("#opmSporter"), n = secs.opm.querySelector("#notSporter");
+    if (!o || !n || o.querySelector("p.muted") && /Laden/.test(o.textContent) || /Laden…/.test(n.textContent)) return;
+    var no = o.querySelectorAll("li").length, pijn = Array.prototype.filter.call(o.querySelectorAll("li"), function(li){ return /c62828|198, 40, 40/.test(li.getAttribute("style") || ""); }).length;
+    var nn = Array.prototype.filter.call(n.querySelectorAll("li"), function(li){ return / · open$/.test((li.firstChild || {}).textContent || ""); }).length;
+    opmT.innerHTML = (no ? no + " opmerking" + (no === 1 ? "" : "en") + " (21 d)" : "geen opmerkingen (21 d)") + (pijn ? " <span class='pil p-bad'>" + pijn + " pijn/ziek</span>" : "") + " · " + (nn ? nn + " open notitie" + (nn === 1 ? "" : "s") : "geen open notities");
+  };
+  try { new MutationObserver(werk).observe(secs.opm, { childList: true, subtree: true }); } catch (e) {}
+  werk();
+  /* klik op een tegel: de bestaande klikafhandeling van het dashboard (a[href^="#"] → ga) = één stap in de geschiedenis */
+  app.appendChild(home);
+  Object.keys(secs).forEach(function(k){
+    if (!secs[k].children.length) secs[k].innerHTML = "<p class='muted'>Niets te tonen voor " + esc(naam) + ".</p>";
+    app.appendChild(secs[k]);
+  });
+}
+function lspToon(b){
+  var app = document.getElementById("app"), home = app && app.querySelector("[data-lsp-home]"); if (!home) return;
+  var sub = LSP.sub, kop3 = app.querySelector(".kkykc-sub-kop");
+  Array.prototype.forEach.call(app.querySelectorAll(".lsp-sec"), function(s){ s.hidden = s.getAttribute("data-lsp") !== sub; });
+  home.hidden = !!sub;
+  /* één kop: op een subpagina "← <naam>" (de knop roept KKYKC.sub.naar('') → naarHome → lspTerug), op de home van de sporter "← Dashboard" */
+  if (kop3){ var kb = kop3.querySelector(".kkykc-sub-terug"), kt = kop3.querySelector("h2");
+    if (kb){ if (kb.getAttribute("data-lsp-oud") == null) kb.setAttribute("data-lsp-oud", kb.textContent); kb.textContent = sub ? "\u2190 " + LSP.naam : kb.getAttribute("data-lsp-oud"); }
+    if (kt) kt.textContent = sub ? LSP.naam + " · " + LSP_SUBS[sub] : (LSP.titel || LSP.naam); }
+  try { document.title = (APP_TR.aan ? "KKYKC – Mijn groepen · " : "KKYKC – Dashboard · ") + LSP.naam + (sub ? " · " + LSP_SUBS[sub] : ""); } catch (e) {}
+  if (!b){ window.scrollTo({ top: 0 }); var t = document.getElementById("kkykcSubTitel"); if (t){ try { t.focus({ preventScroll: true }); } catch (e) {} } }
+}
+var lspRoute = route;
+route = function(b){
+  if (!S.afgeleid) return;
+  var d = lspDeel(ROUTE);
+  if (!d){ LSP.naam = ""; LSP.wissel = false; return lspRoute(b); }
+  var naam = d.basis.slice(8), app = document.getElementById("app");
+  if (LSP.wissel && LSP.naam === naam && app && app.querySelector("[data-lsp-home]")){ LSP.wissel = false; LSP.sub = d.sub; lspToon(b); return; }
+  LSP.wissel = false;
+  var r = ROUTE; ROUTE = d.basis;
+  try { lspRoute(true); } finally { if (ROUTE === d.basis) ROUTE = r; }
+  if (!S.meta.sporters[naam] || (APP_TR.aan && !appTrMag(d.basis))) return;
+  LSP.naam = naam; LSP.sub = d.sub;
+  lspBouw(naam); lspToon(b);
+};
+function lspExtern(home){
+  KKYKC.sub.extern({ home: home,
+    naarHome: function(){ var d = lspDeel(ROUTE); if (d && d.sub){ lspTerug(); return; } if (E3.vanHome){ E3.vanHome = false; history.back(); } else ga("home"); },
+    opSub: function(){ return !!S.afgeleid && ROUTE !== "home"; }, open: function(){ return !!document.querySelector(".kd-ovl, .ovl, dialog[open]"); } });
+}
+lspExtern("Dashboard");
+var lspTrStart = appTrainerStart;
+appTrainerStart = function(){ var r = lspTrStart.apply(this, arguments); lspExtern("Mijn groepen"); return r; };
 </script>
 
 </body></html>

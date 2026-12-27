@@ -1234,7 +1234,7 @@ opmItem = function(o){
   var h = opmItemOud(o);
   if (!o || !o.sp) return h;
   var oud = "<b>" + esc(o.n) + "</b>";
-  return h.replace(oud, "<a class=\x27opmsp\x27 style=\x27color:inherit\x27 href=\x27dashboard.html#sporter-" + encodeURIComponent(o.n) + "\x27 title=\x27Naar de sporterpagina\x27>" + oud + "</a>");
+  return h.replace(oud, "<a class=\x27opmsp\x27 style=\x27color:inherit\x27 href=\x27dashboard.html#sporter-" + encodeURIComponent(o.n) + "/opm\x27 title=\x27Naar de opmerkingen en notities van deze sporter\x27>" + oud + "</a>");
 };
 /* 30/11/2026: notities van trainers ↔ sporter (max. 1). Kiezen uit de eigen sporters (server: getNotitieSporters; hoofdtrainer alle).
    Met sporter: de server zet de groep van die sporter en toont de notitie enkel aan trainers van die groep en aan hoofdtrainers.
@@ -1247,7 +1247,7 @@ function appNotSporters(){
 notLijstHtml = function(l){
   if (!l.length) return "<p class='meta'>Geen open notities.</p>";
   return l.map(function(n){
-    var sp = n.sp ? (n.spl ? "<a class='opmsp' style='color:inherit' href='dashboard.html#sporter-" + encodeURIComponent(n.sp) + "' title='Naar de sporterpagina'><b>" + esc(n.sp) + "</b></a>" : "<b>" + esc(n.sp) + "</b>") + " · " : "";
+    var sp = n.sp ? (n.spl ? "<a class='opmsp' style='color:inherit' href='dashboard.html#sporter-" + encodeURIComponent(n.sp) + "/opm' title='Naar de opmerkingen en notities van deze sporter'><b>" + esc(n.sp) + "</b></a>" : "<b>" + esc(n.sp) + "</b>") + " · " : "";
     return "<div class='notitie'><div>" + tekst(n.tekst) + "</div><div class='hist'>" + sp + "Groep " + esc(n.groep) + " · " + esc((n.door || "").split("@")[0]) + " · " + esc((n.tijd || "").replace("T", " ")) +
       (n.d ? " · bij training " + esc(n.d) : "") + " <button type='button' class='linkknop' data-klaar='" + esc(n.id) + "'>✓ Afgehandeld</button></div></div>";
   }).join("");
@@ -1347,7 +1347,7 @@ function e2Home(){
   bl += e2Kaart("tebev", "Nog te bevestigen", tb.length ? "<span class='e2n'>" + tb.length + "</span><span class='meta'>t.e.m. vandaag (donderdag telt niet)</span>" + tb.slice(0, 4).map(function(p){ return e2Rij(p); }).join("") + (tb.length > 4 ? "<a class='e2meer' href='#planning'>Naar de planning →</a>" : "")
     : "<p>Alles bevestigd ✓</p>");
   bl += e2Kaart("opm", "Opmerkingen · laatste 7 dagen", O.fout && !O.items.length ? "<p class='meta'>Niet beschikbaar (" + esc(O.fout) + ").</p>" : opm.length ? "<span class='e2n'>" + opm.length + "</span>" + opm.slice(0, 4).map(function(o){
-      var naam = "<b>" + esc(o.n) + "</b>", nm = o.sp ? "<a class='opmsp' style='color:inherit' href='dashboard.html#sporter-" + encodeURIComponent(o.n) + "'>" + naam + "</a>" : naam;
+      var naam = "<b>" + esc(o.n) + "</b>", nm = o.sp ? "<a class='opmsp' style='color:inherit' href='dashboard.html#sporter-" + encodeURIComponent(o.n) + "/opm'>" + naam + "</a>" : naam;
       return "<div class='e2opm'>" + nm + " · " + esc(o.g) + " · " + ddmm(dnIso(o.d)) + " " + (o.l || []).filter(function(k){ return k !== "ander"; }).map(function(k){ return "<span class='pil " + OPM_KLAS[k] + "'>" + esc(OPM_LAB[k]) + "</span>"; }).join(" ") + "</div>"; }).join("") +
       "<a class='e2meer' href='#opmerkingen'>Alle opmerkingen →</a>" : "<p class='meta'>Geen opmerkingen in de laatste 7 dagen.</p>");
   bl += e2Kaart("not", "Open notities", nots.length ? "<span class='e2n'>" + nots.length + "</span>" + nots.slice(0, 3).map(function(n){ return "<div class='e2opm'>" + (n.sp ? "<b>" + esc(n.sp) + "</b> · " : "") + esc(String(n.tekst || "").slice(0, 90)) + (String(n.tekst || "").length > 90 ? "…" : "") + " <span class='meta'>· groep " + esc(n.groep) + "</span></div>"; }).join("") +
