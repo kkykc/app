@@ -496,7 +496,7 @@ function blokLaatste(){
   if (!D.laatste.length) return h + '<p class="mu">Nog niets ingevuld.</p>' + mtInvulKnop();
   return h + '<div class="scroll"><table><thead><tr><th>Datum</th><th>Soort</th><th>km</th><th>Tijd</th><th>Gevoel</th><th>RPE</th></tr></thead><tbody>' +
     D.laatste.map(function(t){ return '<tr><td>' + esc(datum(t.d)) + (t.dd ? ' ' + esc(t.dd) : '') + '</td><td>' + esc(t.soort) + (t.nota ? '<div class="mu">' + esc(t.nota) + '</div>' : '') +
-      '</td><td>' + (t.afstand ? esc(t.afstand) : '–') + '</td><td>' + esc(tijdUm(t.tijd)) + '</td><td>' + (t.gevoel ? esc(t.gevoel) : '–') + '</td><td>' + (t.rpe ? esc(t.rpe) : '–') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      '</td><td>' + (t.afstand ? esc(t.afstand) : '–') + '</td><td>' + esc(tijdUm(t.tijd)) + '</td><td>' + (t.gevoel ? (window.KKYKC && KKYKC.gevoel ? KKYKC.gevoel.meter(t.gevoel) : esc(t.gevoel)) : '–') + '</td><td>' + (t.rpe ? (window.KKYKC && KKYKC.gevoel ? KKYKC.gevoel.rpe(t.rpe).replace(/^RPE /, '') : esc(t.rpe)) : '–') + '</td></tr>'   /* M (27/12): meter + RPE-label */; }).join('') + '</tbody></table></div>';
 }
 function teken(){
   document.getElementById('wie').textContent = D.naam + ' · groep ' + D.groep + ' · ' + D.jaar;

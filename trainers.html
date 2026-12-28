@@ -1236,6 +1236,15 @@ opmItem = function(o){
   var oud = "<b>" + esc(o.n) + "</b>";
   return h.replace(oud, "<a class=\x27opmsp\x27 style=\x27color:inherit\x27 href=\x27dashboard.html#sporter-" + encodeURIComponent(o.n) + "/opm\x27 title=\x27Naar de opmerkingen en notities van deze sporter\x27>" + oud + "</a>");
 };
+/* M (27/12/2026): gevoel als meter van 5 blokjes (rood 1–2, grijs 3, groen 4–5) + cijfer, RPE vanaf 8 als label (KKYKC.gevoel in api.js).
+   De regel soort · gevoel · RPE wordt opnieuw opgebouwd; de rest van de opmerking blijft die van de bevroren pagina. */
+var opmItemM = opmItem;
+opmItem = function(o){
+  if (!o || (!o.gv && !o.rpe) || !window.KKYKC || !KKYKC.gevoel) return opmItemM(o);
+  var h = opmItemM(Object.assign({}, o, { soort: "", gv: "", rpe: "" }));
+  var x = [o.soort ? esc(o.soort) : "", o.gv ? KKYKC.gevoel.meter(o.gv) : "", o.rpe ? KKYKC.gevoel.rpe(o.rpe) : ""].filter(Boolean).join(" · ");
+  return x && /<\/div>$/.test(h) ? h.replace(/<\/div>$/, "<div class='hist'>" + x + "</div></div>") : h;
+};
 /* 30/11/2026: notities van trainers ↔ sporter (max. 1). Kiezen uit de eigen sporters (server: getNotitieSporters; hoofdtrainer alle).
    Met sporter: de server zet de groep van die sporter en toont de notitie enkel aan trainers van die groep en aan hoofdtrainers.
    In de lijst: naam van de sporter (link naar de sporterpagina als spl = 1). Zonder sporter: zoals voorheen. */

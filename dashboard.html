@@ -3323,8 +3323,9 @@ function appOpmSporter(naam){
     it.forEach(function(i){
       var li = document.createElement("li"); li.style.cssText = "border-left:3px solid " + (/(pijn|ziek)/.test((i.l || []).join(" ")) ? "#c62828" : "var(--line)") + ";padding:4px 10px;margin:6px 0";
       var k = document.createElement("div"); k.className = "muted"; k.style.fontSize = "13px";
-      k.textContent = String(i.d || "").split("-").reverse().join("/") + (i.ty ? " · " + i.ty : (i.soort ? " · " + i.soort : "")) + (i.rpe ? " · RPE " + i.rpe : "") + (i.gv ? " · gevoel " + i.gv : "") +
-        ((i.l || []).filter(function(x){ return x !== "ander"; }).length ? " · " + (i.l || []).filter(function(x){ return x !== "ander"; }).map(function(x){ return APP_OPM_LAB[x] || x; }).join(", ") : "");
+      var G = window.KKYKC && KKYKC.gevoel, lab = (i.l || []).filter(function(x){ return x !== "ander"; });   /* M (27/12): gevoel = meter, RPE ≥ 8 = label */
+      k.innerHTML = esc(String(i.d || "").split("-").reverse().join("/") + (i.ty ? " · " + i.ty : (i.soort ? " · " + i.soort : ""))) + (i.rpe ? " · " + (G ? G.rpe(i.rpe) : "RPE " + esc(i.rpe)) : "") + (i.gv ? " · " + (G ? G.meter(i.gv) : "gevoel " + esc(i.gv)) : "") +
+        (lab.length ? " · " + esc(lab.map(function(x){ return APP_OPM_LAB[x] || x; }).join(", ")) : "");
       var t = document.createElement("div"); t.textContent = i.t || "";
       li.appendChild(k); li.appendChild(t); ul.appendChild(li);
     });
@@ -3788,6 +3789,14 @@ function lspExtern(home){
 lspExtern("Dashboard");
 var lspTrStart = appTrainerStart;
 appTrainerStart = function(){ var r = lspTrStart.apply(this, arguments); lspExtern("Mijn groepen"); return r; };
+/* ---------- M (27/12/2026): tab Opmerkingen – kolom Gevoel als meter van 5 blokjes (KKYKC.gevoel, api.js) ---------- */
+var mOpmD = renderOpmerkingen;
+renderOpmerkingen = function(){
+  mOpmD.apply(this, arguments);
+  var G = window.KKYKC && KKYKC.gevoel, tb = document.querySelector("#app table"); if (!G || !tb) return;
+  var kop = Array.prototype.map.call(tb.querySelectorAll("thead th"), function(th){ return th.textContent.trim(); }), kg = kop.indexOf("Gevoel"); if (kg < 0) return;
+  Array.prototype.forEach.call(tb.querySelectorAll("tbody tr"), function(tr){ var c = tr.cells[kg]; if (!c) return; var v = c.textContent.trim(); if (v && v !== "–" && G.score(v) != null) c.innerHTML = G.meter(v); });
+};
 </script>
 
 </body></html>

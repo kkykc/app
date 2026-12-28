@@ -488,3 +488,46 @@
     (document.head || document.documentElement).appendChild(s);
   } catch (e) {}
 })();
+
+/* M (27/12/2026): gevoel als meter van 5 blokjes (kleur + cijfer, ook leesbaar zonder kleur) en RPE als label vanaf 8.
+   Zelfde schaal als gevoel_schaal in het dashboard (formulier: 😫 1 · 🙁 2 · 😐 3 · 🙂 4 · 😄 5; ook X/XX/XXX en woorden).
+   Gebruik: KKYKC.gevoel.meter(ruw) → html (leeg als er niets is) · KKYKC.gevoel.score(ruw) → 1–5 of null · KKYKC.gevoel.rpe(ruw) → html. */
+(function () {
+  if (!window.KKYKC) return;
+  var SCH = { 'X': 1, 'XX': 3, 'XXX': 5, '😫': 1, '🙁': 2, '😐': 3, '🙂': 4, '😄': 5, 'zeer zwak': 1, 'zwak': 2, 'normaal': 3, 'sterk': 4, 'zeer sterk': 5 };
+  var WOORD = ['', 'zeer zwak', 'zwak', 'normaal', 'sterk', 'zeer sterk'];
+  var EXTRA = { '😕': 2, '☹': 2, '😞': 1, '😩': 1, '😑': 3, '😊': 4, '😀': 5, '😁': 5, '😃': 5 };   /* veelvoorkomende varianten (oude invoer, andere toestellen) */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>'"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]; }); }
+  function stijl() {
+    if (document.getElementById('kkykcGvStijl')) return; var s = document.createElement('style'); s.id = 'kkykcGvStijl';
+    s.textContent = '.kkykc-gv{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;vertical-align:middle}.kkykc-gv b{font-weight:bold;font-size:12.5px}' +
+      '.kkykc-gv>span{display:inline-flex;gap:2px}.kkykc-gv i{display:inline-block;width:8px;height:12px;border-radius:2px;background:rgba(128,128,128,.28)}' +
+      '.kkykc-gv.s1 i.on,.kkykc-gv.s2 i.on{background:#D64535}.kkykc-gv.s3 i.on{background:#8C8C8C}.kkykc-gv.s4 i.on,.kkykc-gv.s5 i.on{background:#3E9B4F}' +
+      '.kkykc-gv.s1 b,.kkykc-gv.s2 b{color:#D64535}.kkykc-gv.s4 b,.kkykc-gv.s5 b{color:#3E9B4F}' +
+      '.kkykc-rpe{display:inline-block;padding:0 6px;border-radius:8px;font-weight:bold;white-space:nowrap}.kkykc-rpe.r8{background:rgba(232,140,0,.2);color:#B86A00}.kkykc-rpe.r9{background:rgba(214,69,53,.18);color:#C0392B}' +
+      '@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .kkykc-rpe.r8{color:#F0B050}:root:not([data-theme="light"]) .kkykc-rpe.r9{color:#F08A7E}}' +
+      ':root[data-theme="dark"] .kkykc-rpe.r8{color:#F0B050}:root[data-theme="dark"] .kkykc-rpe.r9{color:#F08A7E}' +
+      '@media print{.kkykc-gv i{border:1px solid #888}.kkykc-gv i.on{background:#444!important}}';
+    (document.head || document.documentElement).appendChild(s);
+  }
+  function score(ruw) {
+    var k = String(ruw == null ? '' : ruw).replace(/\uFE0F/g, '').trim(); if (!k) return null;
+    var n = Number(k.replace(',', '.')); if (isFinite(n) && n >= 1 && n <= 5 && /^\d/.test(k)) return Math.round(n);
+    if (SCH[k] != null) return SCH[k]; if (SCH[k.toUpperCase()] != null) return SCH[k.toUpperCase()];
+    var l = k.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); if (SCH[l] != null) return SCH[l];
+    for (var e in SCH) if (!/^[\x00-\x7f]*$/.test(e) && k.indexOf(e) >= 0) return SCH[e];
+    for (var x in EXTRA) if (k.indexOf(x) >= 0) return EXTRA[x];
+    return null;
+  }
+  function meter(ruw) {
+    var s = score(ruw); if (s == null) return ruw ? esc(ruw) : ''; stijl();
+    var b = ''; for (var i = 1; i <= 5; i++) b += '<i' + (i <= s ? ' class="on"' : '') + '></i>';
+    return '<span class="kkykc-gv s' + s + '" role="img" aria-label="gevoel ' + s + ' van 5 (' + WOORD[s] + ')" title="gevoel ' + s + '/5 · ' + WOORD[s] + (ruw ? ' · ' + esc(ruw) : '') + '"><span aria-hidden="true">' + b + '</span><b aria-hidden="true">' + s + '/5</b></span>';
+  }
+  function rpe(ruw) {
+    var t = String(ruw == null ? '' : ruw).trim(); if (!t) return ''; var n = Number(t.replace(',', '.'));
+    if (!isFinite(n) || n < 8) return 'RPE ' + esc(t); stijl();
+    return '<span class="kkykc-rpe ' + (n >= 9 ? 'r9' : 'r8') + '" title="RPE ' + esc(t) + ': ' + (n >= 9 ? 'zeer zwaar' : 'zwaar') + '">RPE ' + esc(t) + '</span>';
+  }
+  KKYKC.gevoel = { score: score, meter: meter, rpe: rpe };
+})();
