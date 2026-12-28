@@ -1084,10 +1084,11 @@ function mtHomeStatus(){
 }
 function mtVorigeWeek(){   /* vorige ISO-week (ma–zo): {w, u, b, compl, gelogd} of null als er niets gepland was */
   var vand = dnr(D.vandaag), w = vand - wdag(vand) - 7;
-  if (MT_J){ var o = MT_J.compl.l1; return o ? { w: o.w, u: o.u, b: o.b, compl: o.compl, gelogd: o.gelogd } : { w: w, leeg: true }; }
+  /* 28/12/2026 (jaarwissel): MT_J kent enkel het lopende ISO-jaar; in week 1 komt de vorige week uit de kalender (plan + logboek van het buurjaar) */
+  if (MT_J){ var o = MT_J.compl.l1; if (o) return { w: o.w, u: o.u, b: o.b, compl: o.compl, gelogd: o.gelogd }; }
   var perDag = koppel(), gp = 0, gd = 0, iets = false;
   Object.keys(perDag).forEach(function(k){ var n = Number(k); if (n < w || n > w + 6) return; var x = perDag[k]; if (x.l.length) iets = true;
-    x.p.forEach(function(p){ if (tlN(p)) return; gp++; if (p.log) gd++; }); });
+    x.p.forEach(function(p){ if (tlN(p) || KFLEX.vrijwillig(p)) return; gp++; if (p.log) gd++; }); });
   return gp ? { w: w, u: gd, b: gp, compl: gd / gp, gelogd: iets } : { w: w, leeg: true };
 }
 function mtHomeCompliance(){

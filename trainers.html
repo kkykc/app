@@ -1002,7 +1002,28 @@ function huidigeWeek(){
   for (const [w, st] of Object.entries(S.meta.weken)){ const s = dnIso(st); if (nu >= s && nu <= s+6) return Number(w); if (nu >= s) best = Number(w); }
   return best ?? Math.min(...Object.keys(S.meta.weken).map(Number));
 }
-function naarWeek(delta){ const ws = Object.keys(S.meta.weken).map(Number).sort((a,b)=>a-b), i = ws.indexOf(S.wnr)+delta; if (i >= 0 && i < ws.length){ S.wnr = ws[i]; render(); window.scrollTo({top:0}); } }
+/* 28/12/2026 jaargrens: ‹ › stopten aan het einde van het geladen ISO-jaar (W53 2026 → geen W1 2027). Nu: laatste/eerste week → buurjaar laden (als het in getJaren staat).
+   Het buurjaar wordt enkel bekeken, niet bewaard op het toestel (CACHE blijft het jaar van vandaag); "Vandaag" gaat terug naar dat jaar.
+   Niet via getJaren: een hoofdtrainer krijgt daar enkel jaren mét Trainingsdata; getPlanning(venster) vraagt enkel de planning (server 28/12). */
+function isoJaarVandaag(){ const d0 = new Date(), t0 = new Date(Date.UTC(d0.getFullYear(), d0.getMonth(), d0.getDate())); t0.setUTCDate(t0.getUTCDate() + 3 - ((t0.getUTCDay() + 6) % 7)); return t0.getUTCFullYear(); }
+async function naarJaar(j, pos){
+  KC.balk("bezig");
+  try {
+    let r, tl;
+    try { [r, tl] = await Promise.all([gs("getPlanning", j, false, true), gs("getTrainerslog", j)]); }
+    catch(e){ if (!/Geen bestanden|niet gevonden/i.test(e.message)) throw e; KC.balk("klaar"); melding(`De planning van ${j} staat nog niet in de app.`); return; }
+    if (!Object.keys((r.meta||{}).weken||{}).length){ KC.balk("klaar"); melding(`Nog geen gepubliceerde week in ${j}.`); return; }
+    pasToe(r, tl);
+    const ws = Object.keys(S.meta.weken).map(Number).sort((a,b)=>a-b);
+    S.wnr = pos === "vandaag" ? huidigeWeek() : pos === "laatste" ? ws[ws.length-1] : ws[0];
+    render(); window.scrollTo({top:0}); KC.balk("klaar");
+  } catch(e){ KC.balk("misl", CACHE && CACHE.t, e.message, () => naarJaar(j, pos)); }
+}
+function naarWeek(delta){
+  const ws = Object.keys(S.meta.weken).map(Number).sort((a,b)=>a-b), i = ws.indexOf(S.wnr)+delta;
+  if (i >= 0 && i < ws.length){ S.wnr = ws[i]; render(); window.scrollTo({top:0}); return; }
+  naarJaar(Number(S.jaar) + (delta > 0 ? 1 : -1), delta > 0 ? "eerste" : "laatste");
+}
 /* ---- laden: v8 eerst de bewaarde gegevens (KC), dan nagaan of ze nog actueel zijn ---- */
 const EIGEN_STEMPELS = ["tlog", "not", "bib", "opm"];   // wat dit portaal zelf wijzigt (na een eigen wijziging niet als 'nieuw' melden)
 let CACHE = null, naT = null;
@@ -1013,13 +1034,12 @@ async function haalAlles(){
   const jaren = await gs("getJaren"); if (!jaren.length) throw new Error("Geen jaar ingesteld.");
   /* B6b (A1, 21/11/2026): het ISO-jaar van vandaag als dat in de lijst staat, anders het nieuwste (zoals jaarCfg_ op de server). Vroeger altijd het nieuwste:
      een trainer ziet ook jaren die enkel in Planning KKYKC staan → zodra er 2027-weken gepland zijn, opende het portaal op 2027 i.p.v. de huidige week. */
-  const lijst = jaren.map(x => Number(x?.jaar ?? x)), d0 = new Date(), t0 = new Date(Date.UTC(d0.getFullYear(), d0.getMonth(), d0.getDate()));
-  t0.setUTCDate(t0.getUTCDate() + 3 - ((t0.getUTCDay() + 6) % 7));
-  const j = lijst.includes(t0.getUTCFullYear()) ? t0.getUTCFullYear() : lijst[0];
+  const lijst = jaren.map(x => Number(x?.jaar ?? x)), jv = isoJaarVandaag();
+  const j = lijst.includes(jv) ? jv : lijst[0];
   const stP = Promise.resolve(null);   /* KKYKC-app: geen browsercache */   // tegelijk: vingerafdruk van wat we nu ophalen
   B.fout = "";
   const [r, tl, , om] = await Promise.all([gs("getPlanning", j, false, true), gs("getTrainerslog", j), laadBib(), laadOpm()]);
-  pasToe(r, tl); pasOpmToe(om); B.volPlan = null;
+  pasToe(r, tl); pasOpmToe(om); B.volPlan = null; S.basisJaar = Number(S.jaar);
   const st = await stP;
   CACHE = {t:Date.now(), st, ...cacheStaat()};
   if (st && !B.fout) KC.bewaar("portaal", CACHE);
@@ -1034,10 +1054,10 @@ async function controleer(){
 }
 async function vernieuw(delen){
   KC.balk("bezig");
-  const oudeWeek = S.wnr;
+  const oudeWeek = S.wnr, oudJaar = Number(S.jaar);
   try {
     await haalAlles();
-    S.wnr = (delen||[]).includes("dag") || !S.meta.weken[oudeWeek] ? huidigeWeek() : oudeWeek;
+    S.wnr = (delen||[]).includes("dag") || oudJaar !== Number(S.jaar) || !S.meta.weken[oudeWeek] ? huidigeWeek() : oudeWeek;
     toonTab(B.tab); KC.balk("klaar");
   } catch(e){ KC.balk("misl", CACHE && CACHE.t, e.message, () => vernieuw(delen)); }
 }
@@ -1045,7 +1065,7 @@ async function vernieuw(delen){
 function naSchrijf(){
   clearTimeout(naT);
   naT = setTimeout(async () => {
-    if (!CACHE || !S.meta) return;
+    if (!CACHE || !S.meta || Number(S.jaar) !== S.basisJaar) return;   /* 28/12: buurjaar wordt niet bewaard */
     let st = null;   /* KKYKC-app */
     const nst = {...(CACHE.st||{})}; if (st) EIGEN_STEMPELS.forEach(k => nst[k] = st[k]);
     CACHE = {...CACHE, ...cacheStaat(), st:nst}; KC.bewaar("portaal", CACHE);
@@ -1053,9 +1073,9 @@ function naSchrijf(){
 }
 async function start(){
   const c = await KC.lees("portaal");
-  if (c){
+  if (c && Number(c.r?.meta?.jaar) === isoJaarVandaag()){   /* 28/12: bewaard jaar ≠ ISO-jaar van vandaag (bv. op 04/01) → opnieuw laden */
     try {
-      pasToe(c.r, c.tl); pasBibToe(c.bib); pasOpmToe(c.om); CACHE = c;
+      pasToe(c.r, c.tl); S.basisJaar = Number(S.jaar); pasBibToe(c.bib); pasOpmToe(c.om); CACHE = c;
       if (S.vandaag < lokaalVandaag()) S.vandaag = lokaalVandaag();   // 'vandaag' van de bewaarde gegevens kan voorbij zijn
       S.wnr = huidigeWeek(); toonTab(B.tab);
       controleer();
@@ -1065,7 +1085,7 @@ async function start(){
   try { await haalAlles(); S.wnr = huidigeWeek(); toonTab(B.tab); }
   catch(e){ $("#app").innerHTML = `<div class="melding fout">Laden mislukt: ${esc(e.message)}</div>`; }
 }
-$("#vorige").onclick = () => naarWeek(-1); $("#volgende").onclick = () => naarWeek(1); $("#vandaagKnop").onclick = () => { if (S.meta){ S.wnr = huidigeWeek(); render(); } };
+$("#vorige").onclick = () => naarWeek(-1); $("#volgende").onclick = () => naarWeek(1); $("#vandaagKnop").onclick = () => { if (!S.meta) return; if (S.basisJaar && Number(S.jaar) !== S.basisJaar) return naarJaar(S.basisJaar, "vandaag"); S.wnr = huidigeWeek(); render(); };
 /* ---------- KKYKC-app (B2, 18/11/2026 – ingevoegd door bouw_app.py, bron: app/bron_b2/trainers_app.js) ----------
    Aanmelden met Google (api.js) en de API i.p.v. de Apps Script-aanroep. De oude browsercache van het portaal (KC) staat uit (PAGINA_WIE leeg);
    B3i: bewaren op het toestel via api.js (zie onder). Enkel de keuze thema/weergave blijft in de browser. */

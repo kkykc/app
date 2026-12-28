@@ -90,7 +90,7 @@
       </section>
     </div>
   </div>
-  <p class="zacht" style="margin-top:18px"><a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">66f52a61c0</span></p>
+  <p class="zacht" style="margin-top:18px"><a href="privacy.html" style="color:inherit">Privacy</a> · versie <span id="versie">beacb804bf</span><span id="versieServer"></span></p>
 </main>
 <script>
 (function () {
@@ -102,6 +102,7 @@
     toon(true); tekst($('wie'), 'Even geduld…'); $('rollen').textContent = '';
     KKYKC.api('wieBenIk').then(function (r) {
       var d = r.data;
+      $('versieServer').textContent = d.versie ? ' · server ' + d.versie : '';   /* 28/12/2026: serverversie naast de appversie (controle na een uitrol) */
       tekst($('wie'), 'Je bent ' + (d.naam || d.email) + (d.naam ? ' (' + d.email + ')' : '') + '.');
       var el = $('rollen'); el.textContent = '';
       if (!d.rollen.length) el.textContent = d.tester ? 'Nog geen rol gekoppeld aan dit account.' : '';

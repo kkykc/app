@@ -936,6 +936,21 @@ function vjInvoer(s){   /* laatste maanden van het vorige jaar (server): enkel v
     e.cat = e.soort ? categorie(e.soort) : e.km ? S.meta.lege_soort_met_afstand : "onbekend"; e.rpe = r!=null && r>=0 && r<=10 ? r : null;
     e.load = belastingInvoer(e).l || 0; return e; });
 }
+function njInvoer(){   /* 28/12/2026 (jaarwissel): 1-3 januari staan in het logboek van het volgende jaar maar horen bij de laatste ISO-week van dit jaar (server: S.log.nj) */
+  const D = S.meta.drempels, gev = {}, uit = []; Object.entries(S.meta.gevoel_schaal).forEach(([k,v]) => gev[/^[\x00-\x7f]*$/.test(k)?k.toUpperCase():k] = v);
+  for (const [s, rijen] of Object.entries((S.log && S.log.nj) || {})) for (const [d, dd, soort, afstand, tijd, rpe, gevoel] of rijen){
+    const n = dnIso(d); if (n > VANDAAG) continue;
+    const e = {sporter:s, groep:S.log.groepVan[s], dn:n, week:weekVan(n), dd, soort:soort||"", afstandRuw:afstand||"", tijdRuw:tijd||"", gevoelRuw:gevoel||"", rpeRuw:rpe||"", nota:"", tags:[],
+      cel:`${s} ${ddmm(n)} (Trainingsdata ${S.jaar+1})`, opm:"", kmOk:true, cor:{}}, r = num(rpe||"");
+    e.km = num(afstand||""); if (!(e.km > 0)) e.km = null;
+    e.min = parseTijd(tijd||"")[0]; if (e.min!=null && !(e.min>=D.tijd_min && e.min<=D.tijd_max)) e.min = null;
+    e.cat = e.soort ? categorie(e.soort) : e.km ? S.meta.lege_soort_met_afstand : "onbekend";
+    if (e.cat==="water" && e.km && e.min){ const v = e.km/(e.min/60); if (!(v>=D.snelheid_water_min_kmu && v<=D.snelheid_water_max_kmu)) e.kmOk = false; }
+    e.rpe = r!=null && r>=0 && r<=10 ? r : null; e.gevoel = e.gevoelRuw ? gevoelScore(gev, e.gevoelRuw.trim()) : null; if (e.gevoel===undefined) e.gevoel = null;
+    e.srpe = (e.rpe!=null && e.min) ? e.rpe*e.min : null; uit.push(e);
+  }
+  return uit;
+}
 function statusHtml(x){
   const s = x.status;
   if (s.st==="kort") return `<p class="muted">Trainingsstatus: te weinig gegevens (de eerste invoer is nog geen 4 weken oud).</p>`;
@@ -992,6 +1007,7 @@ function herbereken(){
   if (!S.meta) return;
   let ll = S.log ? leesLogboek() : {invoer:[], controle:[], warn:[], negeerd:[], notities:[]};
   if (S.log && ctlOmzetten()) ll = leesLogboek();   /* 22/12: oude beslissingen omgezet → opnieuw toepassen */
+  if (S.log) ll.invoer.push(...njInvoer());   /* 28/12: 1-3 januari (jaarwissel) */
   const {invoer, controle, warn, negeerd, notities} = ll;
   pasLedenToe(invoer, controle, notities);
   const {kop, extra} = koppel(invoer, controle);
@@ -3389,7 +3405,7 @@ function e3Titel(h){
 }
 function e3Kort(t, n){ t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; }
 function e3Home(){
-  var A = S.afgeleid, vw = A.hw - 1, gr = S.meta.groepen || [], prio = A.prio || [], hoofd = !APP_TR.aan, h = "";
+  var A = S.afgeleid, vw = weekVan(VANDAAG - 7), gr = S.meta.groepen || [], prio = A.prio || [], hoofd = !APP_TR.aan, h = "";
   if (!S.log) h += "<div class='melding'>Het logboek is nog niet ingelezen: signalen uit de logboeken volgen na het laden.</div>";
   var perSp = {};
   prio.forEach(function(it){ if (it[0] === "laag" || !A.sp[it[1]]) return; var o = perSp[it[1]] = perSp[it[1]] || { s: it[1], niv: it[0], l: [] }; if (it[0] === "hoog") o.niv = "hoog"; o.l.push(it[2]); });
@@ -3400,7 +3416,8 @@ function e3Home(){
       .sort(function(a, b){ return (a.niv === "hoog" ? 0 : 1) - (b.niv === "hoog" ? 0 : 1) || a.s.localeCompare(b.s); });
     var pct = function(x){ return x == null || !isFinite(x) ? "–" : Math.round(x * 100) + " %"; };
     return "<section class='e3kaart' data-blok='groep-" + esc(g) + "' aria-labelledby='e3g" + esc(g) + "'><h2 id='e3g" + esc(g) + "'>Groep " + esc(g) + " <span class='muted' style='font-weight:normal;font-size:13px'>· " + n + (n === 1 ? " sporter" : " sporters") + "</span></h2>" +
-      "<div class='muted'>W" + vw + ": " + pct(w.dekking) + " vulde iets in · compliance " + pct(w.compl) + "</div>" +
+      "<div class='muted'>" + (w.week == null && vw > A.hw && S.jaar === new Date(VANDAAG * 864e5).getUTCFullYear() ? "W" + vw + " hoort bij " + (S.jaar - 1) + ": kies bovenaan het jaar " + (S.jaar - 1) + " voor de cijfers." :   /* 28/12: jaarwissel */
+        "W" + vw + ": " + pct(w.dekking) + " vulde iets in · compliance " + pct(w.compl)) + "</div>" +
       "<div style='margin:6px 0 2px'><b>" + sig.length + "</b> met een signaal</div>" +
       (sig.length ? sig.map(function(o){ return "<a class='e3sp' href='#sporter-" + esc(o.s) + "'>" + tag(o.niv) + " <b>" + esc(o.s) + "</b><span class='muted'>" + esc(e3Kort(o.l[0], 110)) + (o.l.length > 1 ? " (+" + (o.l.length - 1) + ")" : "") + "</span></a>"; }).join("")
         : "<p class='muted'>Niets bijzonders.</p>") + "</section>";
