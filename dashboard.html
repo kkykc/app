@@ -403,6 +403,7 @@ function pasWedToe(d){   // v8: wedstrijdmodel uit de Sheet 'Wedstrijdresultaten
   if (!d || !d.res){ S.wedM = null; return; }
   S.wedM = d; S.prest = {...(S.prest||{}), wedstrijden:{bestand:"Google Sheet ‘Wedstrijdresultaten KKYKC’", opgehaald:d.gelezen, rijen:wsAlleRijen(d)}};
 }
+function isoJaarNu(){ return new Date((VANDAAG - wd(VANDAAG) + 3)*864e5).getUTCFullYear(); }   /* jaar van de donderdag van deze week */
 async function laadPlanning(vers){
   $("#status").textContent = "Planning laden…";
   const jaren = await gs("getJaren");
@@ -987,13 +988,16 @@ function pasLedenToe(invoer, controle, notities){
   const pr = S.meta.prestatie || {};
   S.meta.prestatie = {...pr, namen:{...(pr.namen||{}), ...(S.log.namen||{})}, extra_leden:{...(pr.extra_leden||{}), ...S.leden}};
   const actief = new Set([...invoer, ...controle, ...notities].map(x=>x.sporter));
+  /* 31/12/2026 (over nieuwjaar): wie in de laatste weken van vorig jaar invulde, blijft in beeld (anders verdwijnt een sporter die in januari stopt); telt niet mee als invuller van dit jaar */
+  S.enkelVoor = new Set();
+  if (S.log.vp && S.log.vp.length) for (const [n, l] of Object.entries(S.log.vj||{})) if (!actief.has(n) && l.some(r => dnIso(r[0]) >= VANDAAG-56)){ actief.add(n); S.enkelVoor.add(n); }
   S.meta.sporters = Object.fromEntries(Object.entries(S.log.groepVan).filter(([n])=>actief.has(n)));
 }
 function invullers(g){
   const leden = Object.entries(S.leden||{}).filter(([,gg])=>gg===g).map(([n])=>n);
   if (!leden.length) return null;
-  const vul = leden.filter(n=>S.meta.sporters[n]), niet = leden.filter(n=>!S.meta.sporters[n]).sort((a,b)=>a.localeCompare(b));
-  const extra = Object.entries(S.meta.sporters).filter(([n,gg])=>gg===g && !leden.includes(n)).map(([n])=>n);
+  const telt = n => S.meta.sporters[n] && !S.enkelVoor?.has(n), vul = leden.filter(telt), niet = leden.filter(n=>!telt(n)).sort((a,b)=>a.localeCompare(b));
+  const extra = Object.entries(S.meta.sporters).filter(([n,gg])=>gg===g && !leden.includes(n) && telt(n)).map(([n])=>n);
   return {g, n:leden.length, vul:vul.length, pct:vul.length/leden.length, niet, extra};
 }
 function invullersHtml(groepen){
@@ -1002,6 +1006,43 @@ function invullersHtml(groepen){
   return `<div class="scroll"><table><thead><tr><th>Groep</th><th class="num">Leden</th><th class="num">Vullen in</th><th class="num">% invullers</th><th>Nog niets ingevuld</th></tr></thead><tbody>${r.map(x=>
     `<tr><td><b>${x.g}</b></td><td class="num">${x.n}</td><td class="num">${x.vul}</td><td class="num"><span class="pil ${x.pct>=0.8?"p-ok":x.pct>=0.5?"p-warn":"p-bad"}">${Math.round(x.pct*100)} %</span></td><td>${esc(x.niet.join(", "))||"–"}</td></tr>`).join("")}</tbody></table></div>
   <div class="f">Leden = tabblad Leden in de Sheet (ook leden zonder blad). Enkel wie al iets invulde, staat in de tabellen, grafieken en groepsgemiddelden.</div>`;
+}
+/* 31/12/2026: het dashboard kent enkel de weken van het gekozen ISO-jaar. In week 1-9 rekent de voorloop de laatste weken van het vorige jaar apart uit (plan: S.log.vp,
+   logboek: S.log.vj, + 1-3 januari uit dit logboek), met dezelfde koppeling. Weeknummer 0 = laatste week van vorig jaar, -1 = de week ervoor (wkNr geeft het echte nummer).
+   Enkel voor vorige week, laatste 4 weken, frequentie, ACWR en de laatste 14 dagen; jaartotalen, grafieken en Excel blijven van dit jaar. */
+const wkNr = w => w > 0 ? w : w + (S.voorMax || 0);
+function weekTotalen(w, inv, plan, kp){   /* uitgevoerde en geplande totalen van een week (ook voor de voorloop) */
+  w.beoordeeld = w.uitgevoerd + w.gemist; w.compl = w.beoordeeld ? w.uitgevoerd/w.beoordeeld : null; w.gelogd = w.nl===0;
+  w.uLoad = sum(inv.map(e=>e.load)); w.plLoad = sum(plan.map(p=>p.tss));
+  const km = kp.filter(k=>k.afwDuur!=null), kk = kp.filter(k=>k.afwKm!=null);
+  w.afwDuur = sum(km.map(k=>k.duur)) ? sum(km.map(k=>k.e.min))/sum(km.map(k=>k.duur))-1 : null;
+  w.afwKm = sum(kk.map(k=>k.km)) ? sum(kk.map(k=>k.e.km))/sum(kk.map(k=>k.km))-1 : null;
+}
+function voorloop(invoer){
+  const j4 = dn(S.jaar,1,4), ma1 = j4 - wd(j4), uit = {ma1, plan:[], sp:{}, gw:{}}, vp = (S.log && S.log.vp) || [];
+  S.voorMax = weekVan(ma1-7);
+  if (!vp.length) return uit;
+  const van = Math.min(...vp.map(p=>dnIso(p.d)));
+  uit.plan = vp.map((p,i) => { const q = {...p, groep:p.g, dn:dnIso(p.d), type:"", inh:p.rem?"met rem":"", cel:"vorig jaar "+i, geschrapt:p.s==="n"};
+    const t0 = planTss(q); q.tss = q.fx==="vrijwillig" ? 0 : t0; q.rpeExp = q.duur>0 && q.cat!=="overig" ? rpeVanTssUur(t0/(q.duur/60)) : null; return q; });
+  const inv = invoer.filter(e=>e.dn<ma1).map(e=>({...e}));   /* kopie: de koppeling van dit jaar blijft onaangeroerd */
+  for (const [s,g] of Object.entries(S.meta.sporters)) vjInvoer(s).forEach(e => { if (e.dn>=van) inv.push({...e, sporter:s, groep:g, week:weekVan(e.dn), kmOk:true, nota:"", tags:[], opm:"", cel:s+" "+ddmm(e.dn)}); });
+  const bewaar = S.plan; let k;
+  S.plan = uit.plan; try { k = koppel(inv, []); } finally { S.plan = bewaar; }
+  inv.forEach(e => { e.load = belastingInvoer(e).l; e.rpeExp = e.match?.rpeExp ?? null; e.dRpe = (e.rpe!=null && e.rpeExp!=null) ? e.rpe-e.rpeExp : null; });
+  const ix = n => Math.floor((n-ma1)/7)+1;   /* week 0, -1, … */
+  for (const [s,g] of Object.entries(S.meta.sporters)){
+    const o = uit.sp[s] = {inv:inv.filter(e=>e.sporter===s), weken:{}, perW:{}}, kp = k.kop.filter(r=>r.sporter===s);
+    o.inv.forEach(e => o.perW[ix(e.dn)] = (o.perW[ix(e.dn)]||0)+1);
+    for (const r of kp){ const i = ix(r.dn), w = o.weken[i] ||= {week:i, gepland:0, uitgevoerd:0, gemist:0, nl:0, tc:0};
+      w.gepland++; if (r.status==="uitgevoerd") w.uitgevoerd++; else if (r.status==="gemist") w.gemist++; else if (r.status==="niet gelogd") w.nl++; else w.tc++; }
+    for (const w of Object.values(o.weken)){
+      weekTotalen(w, o.inv.filter(e=>ix(e.dn)===w.week), uit.plan.filter(p=>p.groep===g && !p.geschrapt && ix(p.dn)===w.week), kp.filter(r=>ix(r.dn)===w.week));
+      const r = uit.gw[g+"-"+w.week] ||= {g, week:w.week, sp:0, gelogd:0, u:0, b:0}; r.sp++; r.gelogd += w.gelogd?1:0; r.u += w.uitgevoerd; r.b += w.beoordeeld; }
+  }
+  Object.values(uit.gw).forEach(r => { r.compl = r.b ? r.u/r.b : null; r.dekking = r.sp ? r.gelogd/r.sp : null; });
+  uit.wPlan = g => uit.plan.filter(p=>p.groep===g).map(p=>ix(p.dn));
+  return uit;
 }
 function herbereken(){
   if (!S.meta) return;
@@ -1018,7 +1059,7 @@ function herbereken(){
   const D = S.meta.drempels;
   const hw = weekVan(VANDAAG);
   const jaarStart = Math.min(...S.plan.map(p=>p.dn), dn(S.jaar,1,1));
-  const sp = {};
+  const sp = {}, VL = voorloop(invoer);
   for (const [s,g] of Object.entries(S.meta.sporters)){
     const inv = invoer.filter(e=>e.sporter===s), kp = kop.filter(k=>k.sporter===s);
     const loads = {}, plLoads = {};
@@ -1048,31 +1089,32 @@ function herbereken(){
       const kk = kp.filter(k=>k.week===w.week && k.afwKm!=null); w.afwKm = sum(kk.map(k=>k.km)) ? sum(kk.map(k=>k.e.km))/sum(kk.map(k=>k.km))-1 : null;
     }
     const W = Object.values(weken).sort((a,b)=>a.week-b.week);
-    for (const w of W){ const vor = [0,1,2,3].map(i=>weken[w.week-i]?.uLoad); w.acwr = w.uLoad && vor.every(v=>v) ? w.uLoad/(sum(vor)/4) : null; }
-    const l4 = W.filter(w=>w.week>=hw-4 && w.week<hw), u4 = sum(l4.map(w=>w.uitgevoerd)), b4 = sum(l4.map(w=>w.beoordeeld));
-    const l1 = W.filter(w=>w.week===hw-1);
+    const vl = VL.sp[s], alleW = vl ? {...vl.weken, ...weken} : weken, AW = Object.values(alleW).sort((a,b)=>a.week-b.week), rec = vl ? vl.inv.concat(inv.filter(e=>e.dn>=VL.ma1)) : inv;   /* 31/12: + vorig jaar */
+    for (const w of AW){ const vor = [0,1,2,3].map(i=>alleW[w.week-i]?.uLoad); w.acwr = w.uLoad && vor.every(v=>v) ? w.uLoad/(sum(vor)/4) : null; }
+    const l4 = AW.filter(w=>w.week>=hw-4 && w.week<hw), u4 = sum(l4.map(w=>w.uitgevoerd)), b4 = sum(l4.map(w=>w.beoordeeld));
+    const l1 = AW.filter(w=>w.week===hw-1);
     const tot = k => sum(W.map(w=>w[k]));
-    const i7 = inv.filter(e=>e.dn>=VANDAAG-7 && e.dn<VANDAAG);   // 7 afgewerkte dagen (vergeleken met plLoad7)
+    const i7 = rec.filter(e=>e.dn>=VANDAAG-7 && e.dn<VANDAAG);   // 7 afgewerkte dagen (vergeleken met plLoad7)
     // trainingsfrequentie t.o.v. de eigen gewoonte (sinds 10/11/2026): enkel weken met planning voor de groep, vanaf de eerste invoer
-    const FQ = freqDrempels(), wPlan = new Set(S.plan.filter(p=>p.groep===g).map(p=>weekVan(p.dn)));
-    const perW = {}; inv.forEach(e => perW[e.week] = (perW[e.week]||0) + 1);
-    const w0 = inv.length ? Math.min(...inv.map(e=>e.week)) : hw;
+    const FQ = freqDrempels(), wPlan = new Set(S.plan.filter(p=>p.groep===g).map(p=>weekVan(p.dn)).concat(vl ? VL.wPlan(g) : []));
+    const perW = {...(vl ? vl.perW : {})}; inv.forEach(e => { if (!vl || e.dn>=VL.ma1) perW[e.week] = (perW[e.week]||0) + 1; });
+    const w0 = rec.length ? Math.min(...Object.keys(perW).map(Number)) : hw;
     const wkn = (van, tot) => { const r = []; for (let w=Math.max(van,w0); w<=tot; w++) if (wPlan.has(w)) r.push(w); return r; };
     const recW = wkn(hw-FQ.recent, hw-1), basW = wkn(hw-FQ.recent-FQ.basis, hw-FQ.recent-1);
     const freq = {recW, basW, recent: recW.length ? sum(recW.map(w=>perW[w]||0))/recW.length : null, basis: basW.length ? sum(basW.map(w=>perW[w]||0))/basW.length : null,
-      acwr: Math.max(0, ...recW.map(w=>weken[w]?.acwr||0))};
+      acwr: Math.max(0, ...recW.map(w=>alleW[w]?.acwr||0))};
     sp[s] = {s, g, inv, kp, W, weken, jaarStart, status, reeks, plReeks, ctl:laatst.ctl, atl:laatst.atl, tsb:laatst.tsb, ctlG:gist.ctl, atlG:gist.atl, plOk, ramp: wk7 ? laatst.ctl-wk7.ctl : null,
       compl: tot("beoordeeld") ? tot("uitgevoerd")/tot("beoordeeld") : null, uitg:tot("uitgevoerd"), beo:tot("beoordeeld"),
       compl4: b4 ? u4/b4 : null, u4, b4, compl1: l1[0]?.compl ?? null, l1:l1[0],
       gemist:tot("gemist"), nl:tot("nl"), extra:extra.filter(e=>e.sporter===s).length,
       wekenGelogd: W.filter(w=>w.gelogd).length, wekenPlan: W.length,
-      laatste: inv.length ? Math.max(...inv.map(e=>e.dn)) : null,
+      rec, laatste: rec.length ? Math.max(...rec.map(e=>e.dn)) : null,
       min7: sum(i7.map(e=>e.min)), km7: sum(i7.filter(e=>e.cat==="water").map(e=>e.km)), load7: sum(i7.map(e=>e.load)),
-      plLoad7: sum(S.plan.filter(p=>p.groep===g && p.dn>=VANDAAG-7 && p.dn<VANDAAG).map(p=>p.tss)),
+      plLoad7: sum(S.plan.concat(VL.plan.filter(p=>!p.geschrapt)).filter(p=>p.groep===g && p.dn>=VANDAAG-7 && p.dn<VANDAAG).map(p=>p.tss)),
       gevoel7: avg(i7.map(e=>e.gevoel)), rpe7: avg(i7.map(e=>e.rpe)),
-      dRpe14: avg(inv.filter(e=>e.dn>=VANDAAG-14).map(e=>e.dRpe)), nDRpe14: inv.filter(e=>e.dn>=VANDAAG-14 && e.dRpe!=null).length,
-      nInv14: inv.filter(e=>e.dn>=VANDAAG-14).length, nRpe14: inv.filter(e=>e.dn>=VANDAAG-14 && e.rpe!=null).length,
-      gevoelVoor: avg(inv.filter(e=>e.dn>=VANDAAG-35 && e.dn<VANDAAG-7).map(e=>e.gevoel)), freq,
+      dRpe14: avg(rec.filter(e=>e.dn>=VANDAAG-14).map(e=>e.dRpe)), nDRpe14: rec.filter(e=>e.dn>=VANDAAG-14 && e.dRpe!=null).length,
+      nInv14: rec.filter(e=>e.dn>=VANDAAG-14).length, nRpe14: rec.filter(e=>e.dn>=VANDAAG-14 && e.rpe!=null).length,
+      gevoelVoor: avg(rec.filter(e=>e.dn>=VANDAAG-35 && e.dn<VANDAAG-7).map(e=>e.gevoel)), freq,
       controle: controle.filter(c=>c.sporter===s).length};
   }
   // groep per week
@@ -1081,7 +1123,7 @@ function herbereken(){
     r.sp++; r.gelogd += w.gelogd?1:0; r.u += w.uitgevoerd; r.b += w.beoordeeld; }
   Object.values(gw).forEach(r => { r.compl = r.b ? r.u/r.b : null; r.dekking = r.sp ? r.gelogd/r.sp : null; });
   for (const x of Object.values(sp)) x.tper = testPeriodes(x);
-  S.afgeleid = {invoer, controle, warn, kop, extra, sp, gw, hw, okLijst, negeerd, notities, prio: prioriteiten(sp, invoer, controle, warn, hw, notities)};
+  S.afgeleid = {invoer, controle, warn, kop, extra, sp, gw, gwVoor:VL.gw, planVoor:VL.plan, hw, okLijst, negeerd, notities, prio: prioriteiten(sp, invoer, controle, warn, hw, notities, VL.plan)};
   statusRegel(); tabs(); route();
 }
 
@@ -1089,21 +1131,21 @@ function herbereken(){
 function freqDrempels(){
   return {basis:6, recent:2, min_basis_weken:4, daling_hoog:0.6, daling_middel:0.4, min_verschil:1, stijging:0.5, stijging_min:1.5, ...(S.meta?.drempels?.frequentie||{})};
 }
-function prioriteiten(sp, invoer, controle, warn, hw, notities){
-  const D = S.meta.drempels, it = [], vw = hw-1;
+function prioriteiten(sp, invoer, controle, warn, hw, notities, planVoor){
+  const D = S.meta.drempels, it = [], vw = wkNr(hw-1), VLP = planVoor || [];
   (S.meta.waarschuwingen||[]).concat(warn).filter(w=>w[0]==="hoog").forEach(w => it.push(["hoog","Schema/logboek",w[1],"Controleer vóór je de cijfers gebruikt."]));
   if (!S.log){ it.push(["hoog","Logboek","Het logboek is nog niet ingelezen.","Klik op ‘Logboek vernieuwen’."]); return it; }
-  const nooit = Object.values(sp).filter(x=>!x.inv.length && S.log?.bladen?.[x.s]!=null).map(x=>x.s);
+  const nooit = Object.values(sp).filter(x=>!x.rec.length && S.log?.bladen?.[x.s]!=null).map(x=>x.s);
   for (const x of Object.values(sp)){
-    if (!x.inv.length) continue;
+    if (!x.rec.length) continue;
     // op dagen t.e.m. gisteren (niet op afgewerkte kalenderweken): invoer uit de lopende week telt mee
-    const dz = 7*D.weken_zonder_logboek, plRecent = S.plan.some(p=>p.groep===x.g && p.dn>=VANDAAG-dz && p.dn<VANDAAG);
+    const dz = 7*D.weken_zonder_logboek, plRecent = S.plan.concat(VLP).some(p=>p.groep===x.g && p.dn>=VANDAAG-dz && p.dn<VANDAAG);
     if (plRecent && x.laatste!=null && x.laatste < VANDAAG-dz) it.push(["hoog",x.s,`Geen logboek in de laatste ${dz} dagen (laatste invoer ${ddmm(x.laatste)}).`,"Vraag of hij/zij nog traint en het logboek bijhoudt."]);
     // sinds 10/11/2026: geen melding meer voor lage compliance (sporters kiezen zelf hun momenten), wel voor een plotse verandering in trainingsfrequentie
     { const f = x.freq, FQ = freqDrempels();
       if (f && f.basW.length >= FQ.min_basis_weken && f.recW.length && f.basis > 0){
         const d = f.recent - f.basis, r = d / f.basis;
-        const txt = `${fmt(f.recent,1)} trainingen/week in W${f.recW[0]}${f.recW.length>1?"–W"+f.recW[f.recW.length-1]:""}, tegen gewoonlijk ${fmt(f.basis,1)}/week (W${f.basW[0]}–W${f.basW[f.basW.length-1]})`;
+        const txt = `${fmt(f.recent,1)} trainingen/week in W${wkNr(f.recW[0])}${f.recW.length>1?"–W"+wkNr(f.recW[f.recW.length-1]):""}, tegen gewoonlijk ${fmt(f.basis,1)}/week (W${wkNr(f.basW[0])}–W${wkNr(f.basW[f.basW.length-1])})`;
         if (r <= -FQ.daling_hoog && -d >= FQ.min_verschil || (f.basis >= 2 && f.recent === 0))
           it.push(["hoog",x.s,`Traint plots veel minder: ${txt} (${sgn(r)}).`,"Navragen wat er veranderd is (blessure, ziekte, school/werk, motivatie)."]);
         else if (r <= -FQ.daling_middel && -d >= FQ.min_verschil)
@@ -1113,9 +1155,9 @@ function prioriteiten(sp, invoer, controle, warn, hw, notities){
           it.push([piek?"hoog":"middel",x.s,`Traint plots veel meer: ${txt} (${sgn(r)})${piek?`, belasting ACWR ${fmt(f.acwr,2)}`:""}.`,
             piek ? "Blessurerisico: opbouw temperen, voldoende rust inplannen." : "Positief, maar opbouw opvolgen (belasting, gevoel, pijn)."]); }
       } }
-    if (x.inv.length && x.tsb < -30) it.push(["hoog",x.s,`Vorm (TSB) ${fmt(x.tsb,0)}: veel vermoeidheid t.o.v. fitheid.`,"Rust of lichtere training inplannen."]);
+    if (x.rec.length && x.tsb < -30) it.push(["hoog",x.s,`Vorm (TSB) ${fmt(x.tsb,0)}: veel vermoeidheid t.o.v. fitheid.`,"Rust of lichtere training inplannen."]);
     if (x.ramp != null && x.ramp > 8) it.push(["middel",x.s,`Fitheid (CTL) +${fmt(x.ramp,1)} in 7 dagen: snelle opbouw.`,"Opbouw temperen om blessures te vermijden."]);
-    const slecht = x.inv.filter(e=>e.dn>=VANDAAG-14 && e.gevoel!=null && e.gevoel<=D.gevoel_laag);
+    const slecht = x.rec.filter(e=>e.dn>=VANDAAG-14 && e.gevoel!=null && e.gevoel<=D.gevoel_laag);
     if (slecht.length) it.push([slecht.length>=2?"hoog":"middel",x.s,`Slecht gevoel ${slecht.length}× in 14 dagen (${slecht.map(e=>ddmm(e.dn)+" "+e.gevoelRuw).join(", ")}).`,"Check vermoeidheid/spierpijn; eventueel belasting verlagen."]);
     if (x.l1?.acwr > D.acwr_hoog) it.push(["middel",x.s,`W${vw}: belasting ${fmt(x.l1.uLoad,0)} TSS, ACWR ${fmt(x.l1.acwr,2)} t.o.v. de 4 vorige weken.`,"Belastingpiek: volgende week niet verder opdrijven."]);
     const dl = T().delta_rpe;
@@ -1684,14 +1726,14 @@ function renderTeam(){
   Object.values(A.sp).forEach(x => x.per = perAgg(x, P.van, P.tot));
   let h = "";
   if (!S.log) h += `<div class="melding"><b>Het logboek is nog niet ingelezen.</b> Klik op <b>Logboek vernieuwen</b> om de sporterbladen uit de Google Sheet te lezen.</div>`;
-  h += `<h2>Deze week opvolgen</h2><p class="muted">Op basis van afgewerkte week W${hw-1} en de laatste 14 dagen tot ${ddmm(VANDAAG)}. Hoog → middel → laag.</p>
+  h += `<h2>Deze week opvolgen</h2><p class="muted">Op basis van afgewerkte week W${wkNr(hw-1)} en de laatste 14 dagen tot ${ddmm(VANDAAG)}. Hoog → middel → laag.</p>
   <div class="scroll"><table><thead><tr><th>Prio</th><th>Wie</th><th>Vaststelling</th><th>Actie</th></tr></thead><tbody>${A.prio.map(([n,w,v,a])=>`<tr><td>${tag(n)}</td><td><b>${esc(w)}</b></td><td>${esc(v)}</td><td>${esc(a)}</td></tr>`).join("") || `<tr><td colspan="4">Niets bijzonders.</td></tr>`}</tbody></table></div>`;
   if (S.log && S.leden) h += `<h2>Invullers per groep</h2>` + invullersHtml(S.meta.groepen);
   // atletenlijst
   const rows = Object.values(A.sp).sort((a,b)=>a.g.localeCompare(b.g) || (b.inv.length>0)-(a.inv.length>0) || (a.per.compl??2)-(b.per.compl??2));
-  h += `<h2>Sporters</h2><p class="muted">Periode: ${esc(P.lbl)} (${P.kort}). Compliance W${hw-1}, seizoen, fitheid, vermoeidheid en vorm staan altijd op vandaag. Klik op een sporter voor kalender, fitheidsgrafiek, weekoverzicht en jaartotalen.</p>
-  <div class="scroll"><table><thead><tr><th>Sporter</th><th>Groep</th><th>Laatste invoer</th><th class="num">Compliance W${hw-1}</th><th class="num">Periode</th><th class="num">Seizoen</th><th class="num">Trainingen</th><th class="num">Uren</th><th class="num">km</th><th class="num">TSS uitg. / plan</th><th class="num">Fitheid (CTL)</th><th class="num">Vermoeidheid (ATL)</th><th>Vorm (TSB)</th><th class="num">Gevoel</th><th class="num">RPE</th><th>RPE vs plan</th><th class="num">Te contr.</th></tr></thead><tbody>
-  ${rows.map(x => { const leeg = !x.inv.length;
+  h += `<h2>Sporters</h2><p class="muted">Periode: ${esc(P.lbl)} (${P.kort}). Compliance W${wkNr(hw-1)}, seizoen, fitheid, vermoeidheid en vorm staan altijd op vandaag. Klik op een sporter voor kalender, fitheidsgrafiek, weekoverzicht en jaartotalen.</p>
+  <div class="scroll"><table><thead><tr><th>Sporter</th><th>Groep</th><th>Laatste invoer</th><th class="num">Compliance W${wkNr(hw-1)}</th><th class="num">Periode</th><th class="num">Seizoen</th><th class="num">Trainingen</th><th class="num">Uren</th><th class="num">km</th><th class="num">TSS uitg. / plan</th><th class="num">Fitheid (CTL)</th><th class="num">Vermoeidheid (ATL)</th><th>Vorm (TSB)</th><th class="num">Gevoel</th><th class="num">RPE</th><th>RPE vs plan</th><th class="num">Te contr.</th></tr></thead><tbody>
+  ${rows.map(x => { const leeg = !x.rec.length;
     return `<tr class="klik" data-s="${esc(x.s)}" tabindex="0"><td><b>${esc(x.s)}</b></td><td>${x.g}</td>
     <td title="laatste datum met een invoer in de Sheet">${x.laatste!=null? ddmm(x.laatste)+(VANDAAG-x.laatste>14?` <span class="pil p-bad">${VANDAAG-x.laatste} d</span>`:"") : ((S.log?.fouten||[]).some(f=>f.startsWith(x.s+":")) && S.log.bladen?.[x.s]==null ? `<span class="pil p-bad" title="Dit tabblad kon niet ingelezen worden. Klik opnieuw op ‘Logboek vernieuwen’.">niet ingelezen</span>` : `<span class="pil p-grijs">nooit</span>`)}</td>
     <td class="num">${leeg?"–":complPil(x.compl1, x.l1?`uitgevoerd / (uitgevoerd + gemist) = ${x.l1.uitgevoerd} / ${x.l1.beoordeeld}`:"geen planning")}</td>
@@ -2416,8 +2458,11 @@ function progressieHtml(x){
       if (ds.length) h += `<div class="scroll"><table><thead><tr><th>Beste K1-tijd</th>${ds.map(d=>`<th class="num">${d} m</th>`).join("")}</tr></thead><tbody>
         <tr><td>${S.jaar}</td>${ds.map(d=>`<td class="num"><b>${wft(b1[d].t)}</b> <span class="f">${esc(b1[d].wedstrijd.split(" – ")[0])}</span></td>`).join("")}</tr>
         <tr><td>${S.jaar-1}</td>${ds.map(d=>`<td class="num">${b0[d]?wft(b0[d].t)+` <span class="f">${esc(b0[d].wedstrijd.split(" – ")[0])}</span>`:'<span class="f">·</span>'}</td>`).join("")}</tr></tbody></table></div>`;
+      const plC = Object.fromEntries((S.wedM.wed||[]).map(w=>[w.code,w])), plJ = j => wPlBeste(pv.races.filter(r=>new Date(r.dn*864e5).getUTCFullYear()===j));
+      const plT = wPlTabel(plJ(S.jaar), plJ(S.jaar-1), plC, S.jaar, S.jaar-1);
+      if (plT) h += `<h4>Beste tijd in ploegboot</h4>${plT}<h4>Alle races ${S.jaar}</h4>`;
       h += `<div class="scroll"><table><thead><tr><th>Datum</th><th>Wedstrijd</th><th>Race</th><th>Ronde</th><th class="num">Plaats</th><th class="num">Tijd</th><th class="num">Achterstand op winnaar</th><th>Vorm (TSB) die dag</th></tr></thead><tbody>
-      ${rs.map(r => { const q = x.reeks.find(z=>z.dn===r.dn); return `<tr><td>${ddmm(r.dn)}</td><td>${esc(r.wedstrijd)}</td><td>${esc(r.cat || (r.dist?r.dist+" m":""))}</td><td>${esc(r.ronde||"")}</td><td class="num">${r.rank?r.rank+"/"+(r.n||"?"):"–"}</td><td class="num">${r.t?wft(r.t):"–"}</td><td class="num">${r.gap==null?"–":`<span class="ws-heat ${wheat(r.gap)}">${wpct(r.gap)}</span>`}</td><td>${q?tsbPil(q.tsb,"TSB op de eerste wedstrijddag"):"–"}</td></tr>`; }).join("")}</tbody></table></div>`;
+      ${rs.map(r => { const q = x.reeks.find(z=>z.dn===r.dn); return `<tr><td>${ddmm(r.dn)}</td><td>${esc(r.wedstrijd)}</td><td>${esc(r.cat || (r.dist?r.dist+" m":""))}${(r.m||[]).length>1?`<div class="f">${esc(wPlNamen(r))}${wPlPil(r,S.wedM.kk)}</div>`:""}</td><td>${esc(r.ronde||"")}</td><td class="num">${r.rank?r.rank+"/"+(r.n||"?"):"–"}</td><td class="num">${r.t?wft(r.t):"–"}</td><td class="num">${r.gap==null?"–":`<span class="ws-heat ${wheat(r.gap)}">${wpct(r.gap)}</span>`}</td><td>${q?tsbPil(q.tsb,"TSB op de eerste wedstrijddag"):"–"}</td></tr>`; }).join("")}</tbody></table></div>`;
     }
     h += `<div class="f">Achterstand = (eigen tijd − tijd van de winnaar) / tijd van de winnaar. Vorm uit het logboek; positief = fris aan de start. Alle details: <a href="#wed-a-${wslug(wk)}">Wedstrijden › ${esc(x.s)}</a>.</div>`;
   }
@@ -2441,7 +2486,48 @@ const wheat = g => g==null ? "" : g<4 ? "wh0" : g<10 ? "wh1" : g<18 ? "wh2" : "w
 const wdlab = d => !d ? "marathon" : d>=4000 ? (d/1000).toLocaleString("nl-BE")+" km" : d+" m";
 const wIsFin = r => /^finale/i.test(r.ronde||"");
 const wIsA = r => /^finale( a)?$/i.test(r.ronde||"") && r.soort!=="fun" && !/HANDICAP|DOORTOCHT|MIX/i.test(r.cat||"");
-const WSS = {filter:"all", _c:null};
+const WSS = {filter:"all", boot:"all", _c:null};
+/* N (31/12/2026): ploegboten (K2/K4). Aparte blokken naast de K1-cijfers; die blijven ongewijzigd (een ploegtijd zegt weinig over één sporter).
+   Handicap, doortocht, estafette, fun en jeugdspelen tellen niet mee in beste tijden en gemiddelden. */
+const wIsPl = r => /^K[24]$/i.test(r.boot||"") && (r.m||[]).length>1;
+const wPlTelt = r => wIsPl(r) && ["sprint","lang"].includes(r.soort) && !/HANDICAP|DOORTOCHT|ESTAFETTE/i.test((r.nr||"")+" "+(r.cat||""));
+function wPlGemengd(r, kk){ return (r.m||[]).some((n,i)=>{ const c = (r.cl||[])[i]||""; return c ? !/KKY/i.test(c) : !(/^\(clubgenoot/i.test(n) || (kk||{})[wsl(n)]); }); }
+const wPlPil = (r, kk) => wIsPl(r) ? (wPlGemengd(r,kk) ? ' <span class="pil p-grijs">gemengd met andere club</span>' : ' <span class="pil p-blauw">clubploeg</span>') : "";
+const wPlNamen = r => (r.m||[]).map((m,i)=>m+((r.cl||[])[i] && !/KKY/i.test(r.cl[i]) ? ` (${r.cl[i]})` : "")).join(", ");
+const wPlSleutel = r => r.boot+"|"+(r.m||[]).map(wsl).sort().join("+");
+/* beste tijd per boot en afstand uit een lijst races; {"K2|500": race} */
+function wPlBeste(list){ const o = {}; list.forEach(r=>{ if (!wPlTelt(r) || !r.t || r.st || !r.afst) return; const k = r.boot+"|"+r.afst; if (!o[k] || r.t<o[k].t) o[k] = r; }); return o; }
+function wPlTabel(b1, b0, C, s, p){
+  const ks = Object.keys(b1).sort((a,b)=>a.split("|")[0].localeCompare(b.split("|")[0]) || a.split("|")[1]-b.split("|")[1]); if (!ks.length) return "";
+  const oud = p!=null && ks.some(k=>b0[k]), pl = r => { const w = C[r.w]||{}; return esc(w.plaats||w.reeks||r.w); };
+  return `<div class="scroll"><table class="ws-pl"><thead><tr><th>Boot</th><th>Ploeg</th><th class="num">Beste tijd ${s}</th><th>Wedstrijd</th><th class="num">Achterstand</th>${oud?`<th class="num">Beste tijd ${p}</th>`:""}</tr></thead><tbody>
+   ${ks.map(k=>{ const r = b1[k], q = b0[k]; return `<tr><td style="white-space:nowrap">${esc(r.boot)} ${wdlab(r.afst)}</td><td>${esc(wPlNamen(r))}</td><td class="num"><b>${wft(r.t)}</b></td><td>${pl(r)} <span class="f">${esc(r.ronde||"")}</span></td><td class="num">${r.gap==null?'<span class="f">–</span>':`<span class="ws-heat ${wheat(r.gap)}">${wpct(r.gap)}</span>`}</td>${oud?`<td class="num">${q?`${wft(q.t)} <span class="f">${pl(q)} · ${esc(wPlNamen(q))}</span>`:'<span class="f">·</span>'}</td>`:""}</tr>`; }).join("")}</tbody></table></div>`;
+}
+/* knoppen Alle/K1/K2/K4: enkel boten die in de lijst zitten, en enkel als er een ploegboot bij is */
+function wBootFilter(list){
+  const b = ["K1","K2","K4"].filter(x=>list.some(r=>r.boot===x)); if (!b.some(x=>x!=="K1")) return {knoppen:"", list};
+  const nu = b.includes(WSS.boot) ? WSS.boot : "all";
+  return {knoppen:`<div class="filters" role="group" aria-label="Filter op boot">${[["all","Alle boten"],...b.map(x=>[x,x])].map(([v,l])=>`<button type="button" data-wb="${v}" class="${nu===v?"on":""}">${l}</button>`).join("")}</div>`,
+    list: nu==="all" ? list : list.filter(r=>r.boot===nu)};
+}
+/* overzicht: één rij per ploeg (zelfde boot, zelfde bezetting) */
+function wsPloegen(D){
+  const o = {}; D.rows.filter(r=>wPlTelt(r) && r.keys.some(k=>D.M.kk[k])).forEach(r=>(o[wPlSleutel(r)] ||= []).push(r));
+  const l = Object.values(o).sort((a,b)=>a[0].boot.localeCompare(b[0].boot) || b.length-a.length || wPlNamen(a[0]).localeCompare(wPlNamen(b[0]))); if (!l.length) return "";
+  return `<h3>Ploegboten</h3><p class="f">Elke ploeg met minstens één KKYKC-atleet, met al haar K2- of K4-races van ${D.s} (zonder handicap, doortocht en estafette). Achterstand = gemiddelde over de races met een tijd. Beste plaats = hoogste plaats in een reeks of finale.</p>
+   <div class="scroll"><table class="ws-pl"><thead><tr><th>Boot</th><th>Ploeg</th><th>Wedstrijden</th><th class="num">Races</th><th class="num">Achterstand</th><th>Beste plaats</th></tr></thead><tbody>
+   ${l.map(v=>{ const g = v.filter(r=>r.gap!=null).map(r=>r.gap), m = avg(g), r0 = v[0], q = v.filter(r=>r.rank).sort((a,b)=>a.rank-b.rank || (b.nf||b.n||0)-(a.nf||a.n||0))[0];
+     return `<tr><td>${esc(r0.boot)}</td><td>${r0.m.map((n,i)=>(D.M.kk[r0.keys[i]]?wsLink(D,r0.keys[i]):esc(n))+(r0.cl[i] && !/KKY/i.test(r0.cl[i])?` <span class="f">(${esc(r0.cl[i])})</span>`:"")).join(", ")}${wPlPil(r0,D.M.kk)}</td><td>${D.ORDER.filter(c=>v.some(r=>r.w===c)).map(c=>esc(D.C[c].plaats||D.C[c].reeks)).join(", ")}</td><td class="num">${v.length}</td><td class="num">${g.length?`<span class="ws-heat ${wheat(m)}">${wpct(m)}</span>`:'<span class="f">–</span>'}</td><td>${q?`<b>${q.rank}</b><span class="f">/${q.nf||q.n||"?"} · ${wdlab(q.afst)} · ${esc(q.ronde||"")} · ${esc(D.C[q.w].plaats||D.C[q.w].reeks)}</span>`:"–"}</td></tr>`; }).join("")}</tbody></table></div>`;
+}
+/* voortgang: gemiddelde achterstand in ploegboot per atleet, vorig en dit seizoen */
+function wsPloegVoortgang(D, P, p, v, tr){
+  const agg = (X,k,b) => { const g = (X.A[k]||[]).filter(r=>r.boot===b && wPlTelt(r) && r.gap!=null).map(r=>r.gap); return g.length ? [avg(g), g.length] : null; };
+  const ks = D.athletes.filter(k=>["K2","K4"].some(b=>agg(D,k,b))); if (!ks.length) return "";
+  const oud = ks.some(k=>["K2","K4"].some(b=>agg(P,k,b)));
+  return `<h3>Ploegboten per atleet: achterstand op de winnaar</h3><p class="f">Gemiddelde achterstand in K2 en K4, los van de K1-cijfers hierboven. Een ploeg wisselt vaak van bezetting, dus lees dit als richting. Tussen haakjes het aantal races.${oud?"":` In de Sheet staan geen ploegbootresultaten van ${p}.`}</p>
+   <div class="scroll"><table class="ws-pl"><thead><tr><th>Atleet</th>${["K2","K4"].map(b=>(oud?`<th class="num">${b} ${p}</th>`:"")+`<th class="num">${b} ${D.s}</th>`+(oud?"<th></th>":"")).join("")}</tr></thead><tbody>
+   ${ks.map(k=>`<tr><td>${wsLink(D,k)}</td>${["K2","K4"].map(b=>{ const a = agg(P,k,b), c = agg(D,k,b); return (oud?`<td class="num">${v(a)}</td>`:"")+`<td class="num">${v(c)}</td>`+(oud?`<td>${tr(a,c)}</td>`:""); }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
 function wedM(){ return S.wedM || null; }
 function wsSeizoenen(){ return (wedM()?.seizoenen)||[]; }
 function wsHuidig(){ const l = wsSeizoenen(), v = Number(lsGet("kkykc-wed-seizoen")); return l.includes(v) ? v : (l.includes(S.jaar) ? S.jaar : l[0]); }
@@ -2509,6 +2595,7 @@ function renderWed(sub){
   $("#wsSeizoen").onchange = e => { lsSet("kkykc-wed-seizoen", Number(e.target.value)); WSS._c = null; renderWed(sub.startsWith("wed-a-") ? "wed" : sub); };
   $("#wsSporter").onchange = e => { if (e.target.value) ga("wed-a-"+e.target.value); };
   document.querySelectorAll(".ws [data-wf]").forEach(b => b.onclick = () => { WSS.filter = b.dataset.wf; renderWed(sub); });
+  document.querySelectorAll(".ws [data-wb]").forEach(b => b.onclick = () => { WSS.boot = b.dataset.wb; const y = window.scrollY; renderWed(sub); window.scrollTo(0, y); });
   document.querySelectorAll(".ws .ws-chart").forEach(w => { const tip = w.querySelector(".ws-tip");
     w.addEventListener("mousemove", ev => { const t = ev.target.closest("[data-tip]"); if (!t){ tip.hidden = true; return; } const [a,b] = t.dataset.tip.split("|"); tip.innerHTML = `${esc(a)}<br><b>${esc(b)}</b>`; const r = w.getBoundingClientRect(); tip.style.left = (ev.clientX-r.left)+"px"; tip.style.top = (ev.clientY-r.top)+"px"; tip.hidden = false; });
     w.addEventListener("mouseleave", () => tip.hidden = true); });
@@ -2537,6 +2624,7 @@ function wsOverzicht(D){
        return `<td class="num">${m==null?'<span class="f">·</span>':`<span class="ws-heat ${wheat(m)}">${wpct(m)}</span> <span class="f">(${g.length})</span>`}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
      <div class="legende"><span class="ws-heat wh0">&lt; 4 %</span> <span class="ws-heat wh1">4–10 %</span> <span class="ws-heat wh2">10–18 %</span> <span class="ws-heat wh3">&gt; 18 %</span></div>`;
   }
+  h += wsPloegen(D);
   if (tek.some(t=>t.soort==="conclusie")) h += `<div class="melding">De conclusies en werkpunten voor de trainingen staan op de pagina <a href="#wed-conclusies">Conclusies</a>.</div>`;
   return h;
 }
@@ -2575,6 +2663,7 @@ function wsVoortgang(D){
    ${ks.map(k=>{ const c1 = wsCat(P,k), c2 = wsCat(D,k), nw = c1 && c2 && c1.split(" ")[0].replace(/\d/g,"")!==c2.split(" ")[0].replace(/\d/g,"");
      return `<tr><td>${wsLink(D,k)}</td><td>${esc(c1)} → ${esc(c2)} ${nw?'<span class="pil p-blauw">nieuwe categorie</span>':""}</td><td class="num">${v(agg(P,k,"sprint"))}</td><td class="num">${v(agg(D,k,"sprint"))}</td><td>${tr(agg(P,k,"sprint"),agg(D,k,"sprint"))}</td><td class="num">${v(agg(P,k,"lang"))}</td><td class="num">${v(agg(D,k,"lang"))}</td><td>${tr(agg(P,k,"lang"),agg(D,k,"lang"))}</td></tr>`; }).join("")}</tbody></table></div>
    <p class="f">"Beter" of "trager" bij een verschil van minstens 2 procentpunt. Tussen haakjes het aantal races.</p>`;
+  h += wsPloegVoortgang(D, P, p, v, tr);
   // zelfde wedstrijd, zelfde afstand
   const best = (X,k) => { const o = {}; (X.A[k]||[]).forEach(r=>{ if (r.boot!=="K1" || !r.t || r.st || r.m.length!==1) return; const w = X.C[r.w], key = w.reeks+"|"+(r.afst||0); if (!o[key] || r.t<o[key].t) o[key] = r; }); return o; };
   const same = [];
@@ -2634,7 +2723,7 @@ function wsRijen(D, list, metWie){
     const crew = r.m.length>1 ? r.m.map((m,i)=>esc(m)+(r.cl[i] && !/KKY/i.test(r.cl[i]) ? ` (${esc(r.cl[i])})` : "")).join(", ") : "";
     const st = {DNS:'<span class="pil p-warn">niet gestart</span>', DNF:'<span class="pil p-bad">niet aangekomen</span>', DSQ:'<span class="pil p-bad">gediskwalificeerd</span>', "geen uitslag":'<span class="pil p-grijs">geen uitslag</span>', "geen tijd":'<span class="pil p-grijs">geen tijd</span>'}[r.st] || (r.st ? `<span class="pil p-grijs">${esc(r.st)}</span>` : "");
     const pod = r.rank && r.rank<=3 && wIsA(r);
-    h += `<tr><td>${esc(r.boot&&r.boot!=="-"?r.boot:"")} ${r.afst?r.afst+" m":""} <span class="f">${esc(r.cat)}</span>${crew?`<div class="f">${crew}</div>`:""}${r.bron&&/historiek/i.test(r.bron)?'<div class="f">beste race (historiek)</div>':""}</td>
+    h += `<tr><td>${esc(r.boot&&r.boot!=="-"?r.boot:"")} ${r.afst?r.afst+" m":""} <span class="f">${esc(r.cat)}</span>${crew?`<div class="f">${crew}${wPlPil(r,D.M.kk)}</div>`:""}${r.bron&&/historiek/i.test(r.bron)?'<div class="f">beste race (historiek)</div>':""}</td>
       <td>${wIsFin(r) && r.soort==="sprint" ? `<span class="pil ${wIsA(r)?"p-warn":"p-blauw"}">${esc(r.ronde)}</span>` : esc(r.ronde)}${r.door?`<div class="f">${esc(r.door)}</div>`:""}</td>
       <td class="num">${r.rank?`<b>${r.rank}</b><span class="f">/${r.nf||r.n||"?"}</span>`:"–"} ${pod?'<span class="pil p-warn">podium</span>':""}</td>
       <td class="num">${r.t?wft(r.t):""}${st}</td><td class="num">${r.gap==null?'<span class="f">–</span>':`<span class="ws-heat ${wheat(r.gap)}">${wpct(r.gap)}</span>`}</td><td class="num f">${r.win?wft(r.win):"–"}</td>
@@ -2646,8 +2735,9 @@ function wsAlle(D){
   let list = D.rows.filter(r=>r.keys.some(k=>D.M.kk[k]));
   if (WSS.filter!=="all") list = list.filter(r=>r.w===WSS.filter);
   list.sort(wsSort(D));
+  const bf = wBootFilter(list); list = bf.list;
   return `<p class="lede">Elke race van ${D.s} met minstens één KKYKC-atleet. Ploegboten staan één keer, met alle kajakkers.</p>
-   <div class="filters" role="group" aria-label="Filter op wedstrijd"><button type="button" data-wf="all" class="${WSS.filter==="all"?"on":""}">Alle</button>${D.wed.map(w=>`<button type="button" data-wf="${esc(w.code)}" class="${WSS.filter===w.code?"on":""}">${esc(w.plaats||w.reeks)}</button>`).join("")}</div>
+   <div class="filters" role="group" aria-label="Filter op wedstrijd"><button type="button" data-wf="all" class="${WSS.filter==="all"?"on":""}">Alle</button>${D.wed.map(w=>`<button type="button" data-wf="${esc(w.code)}" class="${WSS.filter===w.code?"on":""}">${esc(w.plaats||w.reeks)}</button>`).join("")}</div>${bf.knoppen}
    <div class="scroll"><table><thead><tr><th>Nummer</th><th>Ronde</th><th class="num">Plaats</th><th class="num">Tijd</th><th class="num">Achterstand</th><th class="num">Winnaar</th><th>KKYKC</th></tr></thead><tbody>${wsRijen(D, list, true)}</tbody></table></div>`;
 }
 
@@ -2682,12 +2772,14 @@ function wsAtleet(D, k){
   const fin = list.filter(r=>wIsFin(r) && r.soort==="sprint" && r.boot==="K1").length, pods = list.filter(r=>r.rank && r.rank<=3 && wIsA(r)).length;
   const wins = list.filter(r=>r.rank===1 && r.soort!=="fun" && r.soort!=="jeugd" && !/HANDICAP/i.test(r.cat)).length;
   let h = `<div class="ws-ahead"><div><div class="f">${esc(wsCat(D,k))} · ${wsGroep(k)}-groep · KKYKC</div><h3 style="margin:2px 0">${esc(D.nm(k))}</h3></div>
-   <div class="ws-facts"><div><b>${cs.length}</b><span>wedstrijd${cs.length===1?"":"en"}</span></div><div><b>${list.length+yo.length}</b><span>races</span></div><div><b>${fin}</b><span>K1-finales</span></div><div><b>${pods}</b><span>top 3 in een A-finale</span></div><div><b>${wins}</b><span>races gewonnen</span></div></div></div>`;
+   <div class="ws-facts"><div><b>${cs.length}</b><span>wedstrijd${cs.length===1?"":"en"}</span></div><div><b>${list.length+yo.length}</b><span>races</span></div><div><b>${fin}</b><span>K1-finales</span></div>${list.some(wIsPl)?`<div><b>${list.filter(wIsPl).length}</b><span>races in ploegboot</span></div>`:""}<div><b>${pods}</b><span>top 3 in een A-finale</span></div><div><b>${wins}</b><span>races gewonnen</span></div></div></div>`;
   const an = D.tek.filter(t=>t.soort==="analyse" && wsl(t.naam)===k), bo = D.tek.filter(t=>t.soort==="boodschap" && wsl(t.naam)===k);
   an.forEach(t=>{ h += `<div class="ws-noot"><b>Analyse trainer</b>${t.zicht?' <span class="pil p-ok">zichtbaar voor de sporter</span>':""}${wsHtml(t.tekst)}</div>`; });
   bo.forEach(t=>{ h += `<div class="ws-noot ws-bo"><b>Boodschap voor de sporter</b> <span class="pil ${t.zicht?"p-ok":"p-grijs"}">${t.zicht?"zichtbaar in Mijn trainingen":"nog niet zichtbaar"}</span>${wsHtml(t.tekst)}</div>`; });
   const lc = wsLijn(D,k), pb = wsPb(D,k);
   if (lc || pb) h += `<h3>Evolutie ${D.s}</h3><div class="ws-grid2">${lc}${pb}</div>`;
+  const pv = wsVorig(D.s), plt = wPlTabel(wPlBeste(list), pv==null ? {} : wPlBeste(D.M.res.filter(r=>D.C[r.w]?.s===pv && r.m.some(n=>wsl(n)===k))), D.C, D.s, pv);
+  if (plt) h += `<h3>Beste tijd in ploegboot</h3>${plt}`;
   const st = wsTestStats(D,k);
   if (st){ const d = st.bP && st.bS ? st.bS-st.bP : null;
     h += `<h3>2 km-test</h3><div class="ws-kaart"><div style="display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center"><div class="ws-chart">${wsSpark(st,300,60)}<div class="ws-tip" hidden></div></div>
@@ -2697,7 +2789,8 @@ function wsAtleet(D, k){
   if (yo.length) h += `<h3>Jeugdspelen</h3><div class="scroll"><table><thead><tr><th>Wedstrijd</th><th>Categorie</th><th class="num">Plaats</th><th class="num">Lopen</th><th class="num">Parcours</th><th class="num">Varen 100 m</th><th class="num">Totaal</th></tr></thead><tbody>
     ${yo.map(y=>`<tr><td>${esc(D.C[y.w]?.plaats||y.w)}</td><td>${esc(y.cat)}</td><td class="num"><b>${y.rank??"–"}</b>/${y.n??"?"}</td><td class="num">${y.pl??"–"} pt</td><td class="num">${y.pp??"–"} pt</td><td class="num">${y.t100?wft(y.t100)+" · ":""}${y.pv??"–"} pt</td><td class="num">${y.tot??"–"} pt</td></tr>`).join("")}</tbody></table></div>
     <p class="f">Punten per onderdeel: meer punten = beter (de beste krijgt evenveel punten als er deelnemers zijn).</p>`;
-  if (list.length) h += `<h3>Alle races ${D.s}</h3><div class="scroll"><table><thead><tr><th>Nummer</th><th>Ronde</th><th class="num">Plaats</th><th class="num">Tijd</th><th class="num">Achterstand</th><th class="num">Winnaar</th></tr></thead><tbody>${wsRijen(D, list, false)}</tbody></table></div>`;
+  const bf = wBootFilter(list);
+  if (list.length) h += `<h3>Alle races ${D.s}</h3>${bf.knoppen}<div class="scroll"><table><thead><tr><th>Nummer</th><th>Ronde</th><th class="num">Plaats</th><th class="num">Tijd</th><th class="num">Achterstand</th><th class="num">Winnaar</th></tr></thead><tbody>${wsRijen(D, bf.list, false)}</tbody></table></div>`;
   if (anders.length){ const D2 = {...D, C:D.C, M:D.M, nm:D.nm};
     h += `<h3>Andere seizoenen</h3><div class="scroll"><table><thead><tr><th>Nummer</th><th>Ronde</th><th class="num">Plaats</th><th class="num">Tijd</th><th class="num">Achterstand</th><th class="num">Winnaar</th></tr></thead><tbody>${wsRijen(D2, anders, false)}</tbody></table></div>`; }
   return h;
@@ -2706,7 +2799,7 @@ function wsAtleet(D, k){
 function wsAlleRijen(M){
   const C = Object.fromEntries(M.wed.map(w=>[w.code,w])), rijen = [];
   M.res.forEach(r=>{ r.m.forEach((n,i)=>{ const k = wsl(n); if (!M.kk[k]) return; const w = C[r.w] || {};
-    rijen.push({k, ev:r.w, wedstrijd:[w.plaats, w.naam].filter(Boolean).join(" – ") || r.w, dn:dnIso(r.d || w.van || `${w.s||S.jaar}-01-01`), dist:r.afst, boot:r.boot, soort:r.soort, cat:r.nr || r.cat, ronde:r.ronde, rank:r.rank, n:r.nf||r.n, gap:r.gap, t:r.t}); }); });
+    rijen.push({k, ev:r.w, wedstrijd:[w.plaats, w.naam].filter(Boolean).join(" – ") || r.w, dn:dnIso(r.d || w.van || `${w.s||S.jaar}-01-01`), dist:r.afst, boot:r.boot, soort:r.soort, cat:r.nr || r.cat, ronde:r.ronde, rank:r.rank, n:r.nf||r.n, gap:r.gap, t:r.t, w:r.w, nr:r.nr, afst:r.afst, st:r.st, m:r.m, cl:r.cl}); }); });
   return rijen;
 }
 
@@ -2809,6 +2902,15 @@ function conclusies(G){
   const r = {hoog:0,middel:1,laag:2}; return c.sort((a,b)=>r[a[0]]-r[b[0]]);
 }
 
+/* N: ploegboten met minstens één lid van de groep; elke boot telt één keer, ook met meerdere leden aan boord */
+function ploegProfiel(G){
+  const uniek = {}, jaren = new Set();
+  for (const s of G.ledenG) for (const r of prestatiesVan(s).races){ if (!wPlTelt(r) || r.gap==null || !r.dist) continue;
+    const y = new Date(r.dn*864e5).getUTCFullYear(); jaren.add(y); uniek[[r.ev,r.dn,r.nr,r.ronde,r.rank,r.t,wPlSleutel(r)].join("~")] = {b:r.boot, d:r.dist, y, gap:r.gap, p:wPlSleutel(r)}; }
+  const l = Object.values(uniek); if (!l.length) return null;
+  const ks = [...new Set(l.map(r=>r.b+"|"+r.d))].sort((a,b)=>a.split("|")[0].localeCompare(b.split("|")[0]) || a.split("|")[1]-b.split("|")[1]);
+  return {jaren:[...jaren].sort(), rijen:ks.map(k=>{ const [b,d] = k.split("|"), rij = {b, d:Number(d)}; jaren.forEach(y=>{ const v = l.filter(r=>r.b===b && r.d===Number(d) && r.y===y); rij[y] = v.length ? {med:median(v.map(r=>r.gap)), n:v.length, p:new Set(v.map(r=>r.p)).size} : null; }); return rij; })};
+}
 function wedstrijdProfiel(G){
   const D = [200,500,1000,2000,5000], rijen = [], jaren = new Set(), alle = [];
   for (const s of G.ledenG) for (const r of prestatiesVan(s).races){ if (r.boot!=="K1" || r.gap==null || !D.includes(r.dist) || !["sprint","lang"].includes(r.soort)) continue;
@@ -2921,6 +3023,9 @@ function renderGroep(g){
         <div class="f">Mediaan over de leden van de achterstand op de winnaar (per lid: beste race per wedstrijd, gemiddeld over de wedstrijden). Tussen haakjes: aantal leden.</div></div>
         <div><div class="scroll"><table><thead><tr><th>Zone</th><th class="num">Min/week gepland</th><th class="num">Aandeel inspanning</th></tr></thead><tbody>${z.map((zz,i)=>`<tr><td>${zz}</td><td class="num">${fmt(wp.zone.perWeek[i],0)}</td><td class="num">${i?pct(wp.zone.aandeel[i],1):'<span class="muted">invaren/rust</span>'}</td></tr>`).join("")}<tr><td>Land</td><td class="num">${fmt(wp.zone.land,0)}</td><td></td></tr></tbody></table></div>
         <div class="f">Gepland voor groep ${g} van ${ddmm(wp.zone.van)} tot ${ddmm(wp.zone.tot)} (de ${wp.zone.weken} weken tot en met de laatste wedstrijd van ${wp.jaren[wp.jaren.length-1]}).</div></div></div>`; }
+    const pp = ploegProfiel(G);
+    if (pp) h += `<h3>Wedstrijdprofiel ploegboten</h3><div class="scroll"><table class="ws-pl"><thead><tr><th>Boot</th>${pp.jaren.map(y=>`<th class="num">${y}</th>`).join("")}</tr></thead><tbody>${pp.rijen.map(r=>`<tr><td>${esc(r.b)} ${wdlab(r.d)}</td>${pp.jaren.map(y=>`<td class="num">${r[y]?`+${fmt(r[y].med,1)}% <span class="muted">(${r[y].n} ${r[y].n===1?"race":"races"}, ${r[y].p} ${r[y].p===1?"ploeg":"ploegen"})</span>`:"–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+        <div class="f">Mediaan van de achterstand op de winnaar over alle K2- en K4-races met minstens één lid van deze groep, los van het K1-profiel. Zonder handicap, doortocht en estafette.</div>`;
   }
   $("#app").innerHTML = h;
 }
@@ -3205,7 +3310,7 @@ toegangTeken = function(o, t){
 /* B3c: sneller openen – alle leesaanroepen van de start in twee gebundelde aanroepen (planning-deel en logboek-deel tegelijk) i.p.v. drie rondes na elkaar */
 function appVoorladen(){
   var j = null; try { j = Number(JSON.parse(localStorage.getItem("kkykc-jaar"))) || null; } catch(e){}
-  j = j || new Date().getFullYear();
+  j = j || isoJaarNu();
   KKYKC.voorladen([["getJaren", []], ["getPlanning", [j, false]], ["getTrainerslog", [j]], ["getControle", [j]], ["getSeizoen", []], ["getToegang", []], ["getOpslag", []]]);
   KKYKC.voorladen([["getLogboek", [j]], ["getTesten", []]]);
 }
@@ -3274,7 +3379,7 @@ function appTrainerStart(){
       try { localStorage.setItem(sl, nu); } catch(e){}
       if (!APP_TR.groepen.length){ appTrLeeg(d.melding || "Je bent (nog) aan geen groep gekoppeld."); return; }
       var j = null; try { j = Number(JSON.parse(localStorage.getItem("kkykc-jaar"))) || null; } catch(e){}
-      j = j || new Date().getFullYear();
+      j = j || isoJaarNu();
       KKYKC.voorladen([["getGroepJaren", []], ["getGroepPlanning", [j]], ["getTrainerslog", [j]], ["getGroepSeizoen", []]]);
       KKYKC.voorladen([["getGroepLogboek", [j]], ["getGroepTesten", []]]);
       start();
@@ -3410,7 +3515,7 @@ function e3Home(){
   var perSp = {};
   prio.forEach(function(it){ if (it[0] === "laag" || !A.sp[it[1]]) return; var o = perSp[it[1]] = perSp[it[1]] || { s: it[1], niv: it[0], l: [] }; if (it[0] === "hoog") o.niv = "hoog"; o.l.push(it[2]); });
   var kaarten = gr.map(function(g){
-    var w = Object.keys(A.gw || {}).map(function(k){ return A.gw[k]; }).filter(function(r){ return r.g === g && r.week === vw; })[0] || {};
+    var w = (A.gwVoor || {})[g + "-" + (A.hw - 1)] || Object.keys(A.gw || {}).map(function(k){ return A.gw[k]; }).filter(function(r){ return r.g === g && r.week === vw; })[0] || {};   /* 31/12: week 1 → laatste week van vorig jaar */
     var n = Object.keys(A.sp).filter(function(s){ return A.sp[s].g === g; }).length;
     var sig = Object.keys(perSp).map(function(s){ return perSp[s]; }).filter(function(o){ return A.sp[o.s].g === g; })
       .sort(function(a, b){ return (a.niv === "hoog" ? 0 : 1) - (b.niv === "hoog" ? 0 : 1) || a.s.localeCompare(b.s); });
